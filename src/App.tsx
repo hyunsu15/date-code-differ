@@ -244,11 +244,9 @@ export default function App() {
   /* ---------------- 보기 옵션 ---------------- */
   // 무시 옵션은 켜진 채로 시작하고 브라우저에 남는다 (features/settings/diffOptions.ts)
   const [options, setOptions] = useState<DiffOptions>(loadDiffOptions)
+  // 보기 · 코드 범위는 고른 파일의 판정을 따라 정해진다 — 아래 `selectedFile` 효과 참고
   const [viewMode, setViewMode] = useState<ViewMode>('split')
-  // 요구사항: 기본은 변경된 부분만. 사용자가 원하면 전체 코드로 전환한다.
-  const [codeScope, setCodeScope] = useState<CodeScope>(
-    () => (readStored('cd-scope', 'changed') as CodeScope) ?? 'changed'
-  )
+  const [codeScope, setCodeScope] = useState<CodeScope>('changed')
   const [contextLines, setContextLines] = useState(3)
   const [wrap, setWrap] = useState(true)
   const [codeFontSize, setCodeFontSize] = useState<number>(readFontSize)
@@ -281,10 +279,6 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('cd-sync', syncScroll ? 'on' : 'off')
   }, [syncScroll])
-
-  useEffect(() => {
-    localStorage.setItem('cd-scope', codeScope)
-  }, [codeScope])
 
   useEffect(() => {
     localStorage.setItem('cd-mode', mode)
@@ -543,6 +537,22 @@ export default function App() {
     if (selectedFile && selectedFile.path !== selectedPath) setSelectedPath(selectedFile.path)
     if (!selectedFile && selectedPath !== null) setSelectedPath(null)
   }, [selectedFile, selectedPath])
+
+  /**
+   * 파일을 고르면 판정에 맞는 보기로 맞춘다.
+   *   동일   → 전체 · 통합  (바뀐 줄이 없어 `변경만` 이면 본문이 비고, 좌우가 같아 2단이 의미 없다)
+   *   그 밖  → 변경만 · 나란히
+   * 고른 뒤 버튼 · 단축키로 바꾼 값은 다른 파일을 고를 때까지 유지된다.
+   * 같은 경로라도 비교가 바뀌어 판정이 달라지면 다시 맞춘다.
+   */
+  const selectedVerdict = selectedFile ? `${selectedFile.path}\u0000${selectedFile.status}` : null
+  useEffect(() => {
+    if (!selectedFile) return
+    const same = selectedFile.status === 'same'
+    setCodeScope(same ? 'full' : 'changed')
+    setViewMode(same ? 'unified' : 'split')
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 판정이 바뀔 때만 다시 맞춘다
+  }, [selectedVerdict])
 
   /* ================================================================
      선택 파일 본문 — 고른 파일 하나만 받아온다
