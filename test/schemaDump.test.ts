@@ -364,11 +364,39 @@ test('인자가 틀리면 DB 에 묻기 전에 멈춘다', { skip: !hasBash }, (
   const fx = makeFixture()
   writeEnv(fx)
 
-  for (const args of [[], ['prod', '2026/10/27'], ['prod-1'], ['prod', '2026-10-27', 'extra'], ['prod', '--forse']]) {
+  for (const args of [
+    [],
+    ['prod', '2026/10/27'],
+    ['prod-1'],
+    ['prod', '2026-10-27', 'extra'],
+    ['prod', '--forse'],
+    ['prod', '-3d'],
+    ['prod', '2026-10-27', '-3'],
+  ]) {
     const result = run(fx, args)
     assert.notEqual(result.status, 0, `${args.join(' ')} 는 실패해야 한다`)
   }
   assert.ok(!existsSync(path.join(fx.stub, 'sqlplus.args')))
+})
+
+/** 스크립트의 `date +%F` 와 같은 로컬 날짜 */
+function daysAgo(days: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() - days)
+  const pad = (n: number): string => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+test('날짜 자리에 -3 을 주면 오늘에서 3일 전 날짜로 이름을 붙인다', { skip: !hasBash }, () => {
+  const fx = makeFixture()
+  writeEnv(fx)
+
+  // --force 와 순서가 바뀌어도 옵션으로 오인하지 않는다
+  const result = run(fx, ['prod', '--force', '-3'])
+  assert.equal(result.status, 0, result.stderr)
+  const name = `snapshot_prod_${daysAgo(3)}.txt`
+  assert.ok(existsSync(remoteFile(fx, name)), result.stderr)
+  assert.match(readFileSync(remoteFile(fx, name), 'utf8'), new RegExp(`prod 스키마 덤프 — ${daysAgo(3)} · APP`))
 })
 
 /**

@@ -4,6 +4,7 @@
 # 사용:  shl/schema-dump.sh <환경> [날짜] [--force]
 #   shl/schema-dump.sh prod              오늘 날짜로 snapshot_prod_2026-10-27.txt
 #   shl/schema-dump.sh test 2026-10-20   날짜를 직접 준다
+#   shl/schema-dump.sh prod -3           오늘에서 3일 전 날짜로 — 월요일에 뜨면 지난 금요일 이름이 된다
 #   shl/schema-dump.sh prod --force      같은 이름 파일이 서버에 있어도 덮어쓴다
 #   (윈도우 PowerShell · cmd 에서는 shl\schema-dump.cmd 에 같은 인자)
 #
@@ -30,7 +31,7 @@ EXIT_EXISTS=3
 die() { echo "오류: $*" >&2; exit 1; }
 
 usage() {
-  sed -n '3,8p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '3,9p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 # ── 인자 ───────────────────────────────────────────────────────────────
@@ -40,6 +41,8 @@ for arg in "$@"; do
   case "$arg" in
     --force) force=1 ;;
     -h | --help) usage; exit 0 ;;
+    # -3 처럼 - 뒤가 숫자뿐이면 옵션이 아니라 "며칠 전" 날짜다
+    -[0-9]*) positional+=("$arg") ;;
     -*) die "모르는 옵션입니다: $arg" ;;
     *) positional+=("$arg") ;;
   esac
@@ -53,8 +56,13 @@ fi
 env_id="${positional[0]}"
 snap_date="${positional[1]:-$(date +%F)}"
 
+# 달력 기준으로 센다 (영업일 아님). 날짜만 바뀌고 조회는 여전히 지금 DB 상태다
+if [[ "$snap_date" =~ ^-[0-9]+$ ]]; then
+  snap_date="$(date -d "$snap_date days" +%F)"
+fi
+
 [[ "$env_id" =~ ^[A-Za-z0-9_]+$ ]] || die "환경 이름은 영문 · 숫자 · _ 만 됩니다: $env_id"
-[[ "$snap_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || die "날짜는 YYYY-MM-DD 로 적습니다: $snap_date"
+[[ "$snap_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || die "날짜는 YYYY-MM-DD 또는 며칠 전(-3)으로 적습니다: $snap_date"
 
 # ── 설정 ───────────────────────────────────────────────────────────────
 if [ ! -f "$ENV_FILE" ]; then
