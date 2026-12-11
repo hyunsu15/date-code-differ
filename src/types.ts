@@ -235,6 +235,22 @@ export interface ComparedFile {
   excludedLocal?: boolean
 }
 
+/**
+ * 파일 안의 함수 하나가 좌우 비교에서 갖는 상태.
+ *
+ * 줄 번호는 **함수 이름이 있는 줄**(1-based)이다 — 목록에서 누르면 그 줄로 간다.
+ * 판정은 파일 판정과 같은 말을 쓴다 — 오른쪽에만 있으면 추가, 왼쪽에만 있으면 삭제,
+ * 양쪽에 있고 함수 범위 안에 바뀐 줄이 있으면 변경.
+ */
+export interface ComparedFunction {
+  name: string
+  status: FileStatus
+  /** 왼쪽에서 정의가 시작되는 줄. 왼쪽에 없으면 null */
+  leftLine: number | null
+  /** 오른쪽에서 정의가 시작되는 줄. 오른쪽에 없으면 null */
+  rightLine: number | null
+}
+
 /** 패키지 단위 변경 요약 — 화면 상단 밴드에 쓴다 */
 export interface PackageChange {
   name: string
