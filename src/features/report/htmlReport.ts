@@ -41,7 +41,7 @@ export interface EnvReport {
   /** 환경 이름 (`테스트`). 환경 설정이 없으면 빈 문자열 */
   env: string
   code: EnvPart<ComparedFile>
-  /** 스키마 위치가 설정돼 있지 않으면 null — 스키마 줄 · 절을 통째로 뺀다 */
+  /** 스키마 위치가 설정돼 있지 않으면 null — 요약은 0건(각주로 사유), 상세 절은 사유 한 줄 */
   schema: EnvSchemaPart | null
 }
 
@@ -77,15 +77,18 @@ const badge = (status: FileStatus, text = STATUS_LABEL[status]): string =>
 
 /* ---------------- 1. 요약 ---------------- */
 
-/** 요약 칸 하나 — 못 견줬으면 건수 대신 `—` 와 각주 번호 */
+/**
+ * 요약 칸 하나. 못 견줬으면 건수 대신 `—` 와 각주.
+ * 건수는 숫자만 크게 — 표를 훑을 때 눈이 숫자에 먼저 가고, 0 은 흐리게 · 바뀐 칸은 바탕색으로 갈린다.
+ */
 interface SummaryCell {
-  text: string
+  count: number | null
   note: string | null
 }
 
 function codeCell(part: EnvPart<ComparedFile>): SummaryCell {
-  if (!part.ok) return { text: '—', note: part.reason }
-  return { text: `${num(changed(part.items).length)}건`, note: null }
+  if (!part.ok) return { count: null, note: part.reason }
+  return { count: changed(part.items).length, note: null }
 }
 
 /**
@@ -96,11 +99,12 @@ function codeCell(part: EnvPart<ComparedFile>): SummaryCell {
 const sameDumpText = (dump: string): string =>
   `기간 안에 새 스키마 덤프가 없어 비교하지 않았습니다 (시작 · 끝 모두 ${dump} 덤프).`
 
+/** 스키마 위치를 설정하지 않았을 때 — 요약 줄 · 상세 절은 그대로 두고(0건) 왜 0 인지 적는다 */
+const NO_SCHEMA = '스키마 위치가 설정돼 있지 않아 비교하지 않았습니다.'
+
 function schemaCell(part: EnvSchemaPart): SummaryCell {
-  if (!part.ok) return { text: '—', note: part.reason }
-  if (part.sameDump) {
-    return { text: '—', note: sameDumpText(part.left) }
-  }
+  if (!part.ok) return { count: null, note: part.reason }
+  if (part.sameDump) return { count: null, note: sameDumpText(part.left) }
   const swaps = [
     [part.wanted.left, part.left],
     [part.wanted.right, part.right],
@@ -109,41 +113,48 @@ function schemaCell(part: EnvSchemaPart): SummaryCell {
     .map(([wanted, used]) => `${wanted} 대신 ${used}`)
   const unique = [...new Set(swaps)]
   const note = unique.length > 0 ? `그 날짜의 스키마 덤프가 없어 바로 앞 덤프로 비교했습니다 (${unique.join(', ')}).` : null
-  return { text: `${num(changed(part.items).length)}건`, note }
+  return { count: changed(part.items).length, note }
 }
 
 function summary(input: HtmlReportInput): string {
   const notes: string[] = []
+  const mark = (note: string): string => {
+    notes.push(note)
+    return `<sup class="mark">※${notes.length}</sup>`
+  }
   const cellHtml = (cell: SummaryCell, env: string, kind: string): string => {
-    if (!cell.note) return `<td class="num">${esc(cell.text)}</td>`
-    notes.push(`${envName(env)} ${kind}: ${cell.note}`)
-    return `<td class="num">${esc(cell.text)}<sup>${notes.length})</sup></td>`
+    const sup = cell.note ? mark(`${envName(env)} ${kind}: ${cell.note}`) : ''
+    if (cell.count === null) return `<td class="num na">—${sup}</td>`
+    const tone = cell.count > 0 ? 'has' : 'zero'
+    return `<td class="num ${tone}"><b>${num(cell.count)}</b><span class="unit">건</span>${sup}</td>`
   }
 
+  const cols = input.envs.map(() => '<col class="env">').join('')
   const head = input.envs
     .map((e) => {
-      const when = e.code.ok ? `<small>${esc(period(e.code.left, e.code.right))}</small>` : ''
-      return `<th>${esc(envName(e.env))}${when}</th>`
+      const when = e.code.ok ? `<span class="when">${esc(period(e.code.left, e.code.right))}</span>` : ''
+      return `<th scope="col"><span class="env-name">${esc(envName(e.env))}</span>${when}</th>`
     })
     .join('')
   const codeRow = input.envs.map((e) => cellHtml(codeCell(e.code), e.env, '소스')).join('')
+  // 스키마를 안 써도 줄은 둔다 — 요약표 모양이 늘 같아야 문서끼리 견주기 쉽다
   const schemaUsed = input.envs.some((e) => e.schema)
-  const schemaRow = schemaUsed
-    ? `<tr><th scope="row">스키마</th>${input.envs
-        .map((e) => (e.schema ? cellHtml(schemaCell(e.schema), e.env, '스키마') : '<td class="num">—</td>'))
-        .join('')}</tr>`
-    : ''
+  const schemaHead = schemaUsed ? '스키마' : `스키마${mark(NO_SCHEMA)}`
+  const schemaRow = input.envs
+    .map((e) => (e.schema ? cellHtml(schemaCell(e.schema), e.env, '스키마') : cellHtml({ count: 0, note: null }, e.env, '스키마')))
+    .join('')
 
   const noteList =
     notes.length > 0
-      ? `<ol class="notes">${notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ol>`
+      ? `<ul class="notes">${notes.map((n, i) => `<li>※${i + 1} ${esc(n)}</li>`).join('')}</ul>`
       : ''
 
   return [
     '<h2>1. 변경사항 요약</h2>',
     '<table class="summary">',
-    `<thead><tr><th>구분</th>${head}</tr></thead>`,
-    `<tbody><tr><th scope="row">소스</th>${codeRow}</tr>${schemaRow}</tbody>`,
+    `<colgroup><col class="kind">${cols}</colgroup>`,
+    `<thead><tr><th scope="col">구분</th>${head}</tr></thead>`,
+    `<tbody><tr><th scope="row">소스</th>${codeRow}</tr><tr><th scope="row">${schemaHead}</th>${schemaRow}</tr></tbody>`,
     '</table>',
     noteList,
   ].join('\n')
@@ -151,33 +162,23 @@ function summary(input: HtmlReportInput): string {
 
 /* ---------------- 2. 상세 ---------------- */
 
-/** 파일 하나의 줄 수 — 화면 파일 목록과 같은 숫자 (`report.ts` 의 `fileChange`) */
-function lineChange(file: ComparedFile): string {
-  const s = file.stats
-  const parts = [
-    s.added > 0 ? `+${num(s.added)}` : '',
-    s.removed > 0 ? `−${num(s.removed)}` : '',
-    s.modified > 0 ? `~${num(s.modified)}` : '',
-  ].filter(Boolean)
-  return parts.length > 0 ? `${parts.join(' ')}줄` : ''
-}
-
 /**
- * 소스 한 건의 "내용" — 바뀐 **함수**를 상태별로, 그 아래 줄 수.
- * 함수 이름이 있어야 받는 사람이 "무엇을 고친 배포인지" 를 읽는다. 함수를 못 뽑은 파일은 줄 수만.
+ * 소스 한 건의 "내용" — 상태(추가 · 삭제 · 변경)를 맨 앞에, 그 아래 바뀐 **함수**를 상태별로.
+ * 함수 이름이 있어야 받는 사람이 "무엇을 고친 배포인지" 를 읽는다. 줄 수는 넣지 않는다(사용자 요청).
  */
 function fileDetail(file: ComparedFile): string {
-  const fns = changed(file.functions ?? [])
+  const fns = changed(file.functions)
   const lines = (['added', 'removed', 'modified'] as const)
     .map((status) => {
       const names = fns.filter((f) => f.status === status).map((f) => f.name)
       return names.length > 0 ? `<div>함수 ${esc(STATUS_LABEL[status])}: ${esc(names.join(', '))}</div>` : ''
     })
     .filter(Boolean)
-  const count = lineChange(file)
-  if (count) lines.push(`<div class="sub">${esc(count)}</div>`)
-  return lines.length > 0 ? lines.join('') : '—'
+  return `<div class="state">${badge(file.status)}</div>${lines.join('')}`
 }
+
+/** 비고는 비워 둔다 — 받은 사람이 인쇄본에 손으로 적는 칸이다 */
+const NOTE_CELL = '<td class="note"></td>'
 
 const emptyRow = (cols: number, text: string): string =>
   `<tr><td colspan="${cols}" class="empty">${esc(text)}</td></tr>`
@@ -196,7 +197,7 @@ function codeSection(no: string, env: EnvReport): string {
   if (files.length === 0) return `${head}\n${table(emptyRow(3, '바뀐 소스가 없습니다.'))}`
 
   const rows = files.map(
-    (f) => `<tr><td class="name">${esc(f.path)}</td><td>${fileDetail(f)}</td><td class="note">${badge(f.status)}</td></tr>`
+    (f) => `<tr><td class="name">${esc(f.path)}</td><td>${fileDetail(f)}</td>${NOTE_CELL}</tr>`
   )
   return `${head}\n${table(rows.join(''))}`
 }
@@ -212,19 +213,20 @@ function schemaRows(tables: readonly TableDiff[]): string[] {
   return [...byTable].map(([name, lines]) => {
     const t = statusOf.get(name)
     const status = t?.status ?? 'modified'
-    const pk = t?.primaryKeyChanged ? '<div class="warn">⚠ 기본키 변경</div>' : ''
+    const pk = t?.primaryKeyChanged ? ' <span class="warn">⚠ 기본키 변경</span>' : ''
     const label = status === 'modified' ? STATUS_LABEL.modified : `테이블 ${STATUS_LABEL[status]}`
     const items = `<ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`
-    return `<tr><td class="name">${esc(name)}</td><td>${items}</td><td class="note">${badge(status, label)}${pk}</td></tr>`
+    return `<tr><td class="name">${esc(name)}</td><td><div class="state">${badge(status, label)}${pk}</div>${items}</td>${NOTE_CELL}</tr>`
   })
 }
 
-function schemaSection(no: string, env: EnvReport, part: EnvSchemaPart): string {
-  const when = part.ok && !part.sameDump ? ` <small>${esc(period(part.left, part.right))}</small>` : ''
+function schemaSection(no: string, env: EnvReport, part: EnvSchemaPart | null): string {
+  const when = part?.ok && !part.sameDump ? ` <small>${esc(period(part.left, part.right))}</small>` : ''
   const head = `<h3>${no} 스키마 변경 — ${esc(envName(env.env))}${when}</h3>`
   const table = (body: string): string =>
     `<table class="detail"><thead><tr><th>테이블명</th><th>내용</th><th>비고</th></tr></thead><tbody>${body}</tbody></table>`
 
+  if (!part) return `${head}\n${table(emptyRow(3, NO_SCHEMA))}`
   if (!part.ok) return `${head}\n${table(emptyRow(3, `비교하지 못했습니다 — ${part.reason}`))}`
   if (part.sameDump) {
     return `${head}\n${table(emptyRow(3, sameDumpText(part.left)))}`
@@ -245,7 +247,7 @@ function details(input: HtmlReportInput): string {
   let n = 0
   const no = (): string => `2-${++n}.`
   for (const env of input.envs) out.push(codeSection(no(), env))
-  for (const env of input.envs) if (env.schema) out.push(schemaSection(no(), env, env.schema))
+  for (const env of input.envs) out.push(schemaSection(no(), env, env.schema))
   return out.join('\n')
 }
 
@@ -267,22 +269,37 @@ table { width: 100%; border-collapse: collapse; }
 th, td { border: 1px solid #c7c7cc; padding: 8px 10px; text-align: left; vertical-align: top; }
 thead th { background: #f2f2f7; }
 tbody th { background: #fafafa; width: 120px; }
-.summary { max-width: 640px; }
-.summary td.num { text-align: right; font-variant-numeric: tabular-nums; font-size: 15px; }
+.summary { width: auto; border: 2px solid #1d1d1f; }
+.summary col.kind { width: 120px; }
+.summary col.env { width: 200px; }
+.summary th, .summary td { text-align: center; vertical-align: middle; }
+.summary thead th { padding: 10px 12px; border-bottom: 2px solid #1d1d1f; }
+.summary .env-name { display: block; font-size: 17px; font-weight: 700; }
+.summary .when { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: #6e6e73; }
+.summary tbody th { font-size: 16px; font-weight: 700; background: #f2f2f7; width: auto; }
+.summary td.num { padding: 14px 12px; font-variant-numeric: tabular-nums; }
+.summary td.num b { font-size: 30px; line-height: 1.1; }
+.summary td.num .unit { margin-left: 3px; font-size: 15px; color: #555; }
+.summary td.has { background: #eaf2ff; }
+.summary td.has b { color: #0a4fae; }
+.summary td.zero b, .summary td.zero .unit { color: #aeaeb2; }
+.summary td.na { font-size: 22px; color: #8e8e93; }
+.mark { margin-left: 2px; font-size: 11px; font-weight: 600; color: #c62828; }
 .detail td.name { font-family: Consolas, "D2Coding", monospace; word-break: break-all; width: 32%; }
-.detail td.note { width: 120px; }
+.detail td.note { width: 160px; }
+.state { margin-bottom: 2px; }
 .detail ul { margin: 0; padding-left: 18px; }
-.sub { color: #555; font-size: 13px; }
 .empty { color: #555; text-align: center; }
 .legend, .notes { color: #555; font-size: 13px; }
 .legend { margin: 0 0 6px; }
-.notes { margin: 8px 0 0; padding-left: 20px; }
+.notes { margin: 8px 0 0; padding-left: 0; list-style: none; }
 .badge { display: inline-block; padding: 1px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; border: 1px solid; }
 .badge.added { color: #1a7f37; border-color: #1a7f37; background: #e6f4ea; }
 .badge.removed { color: #c62828; border-color: #c62828; background: #fdecea; }
 .badge.modified { color: #9a5b00; border-color: #b26a00; background: #fff4e0; }
-.warn { margin-top: 4px; color: #c62828; font-size: 12px; font-weight: 600; }
+.warn { color: #c62828; font-size: 12px; font-weight: 600; }
 @media print {
+  .summary td.has { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { padding: 0; max-width: none; }
   thead { display: table-header-group; }
   tr { break-inside: avoid; }

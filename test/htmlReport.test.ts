@@ -115,14 +115,14 @@ const input = (envs: EnvReport[]): HtmlReportInput => ({
 
 const text = (html: string): string =>
   html
-    .replace(/<sup>.*?<\/sup>/g, '')
-    .replace(/<small>.*?<\/small>/g, '')
+    .replace(/<sup[^>]*>.*?<\/sup>/g, '')
+    .replace(/<span class="when">.*?<\/span>/g, '')
     .replace(/<\/(div|li)>/g, '\n')
     .replace(/<[^>]+>/g, '')
     .replace(/&#(\d+);/g, (_, c: string) => String.fromCharCode(Number(c)))
     .trim()
 
-/** 표 하나를 [줄][칸] 글자로. `<small>` 날짜 · 각주 번호는 뺀다 */
+/** 표 하나를 [줄][칸] 글자로. 칸 머리의 날짜 · 각주 표시는 뺀다 */
 function tables(html: string): string[][][] {
   return [...html.matchAll(/<table[^>]*>([\s\S]*?)<\/table>/g)].map(([, body]) =>
     [...body.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map(([, row]) =>
@@ -132,7 +132,7 @@ function tables(html: string): string[][][] {
 }
 
 const headings = (html: string): string[] =>
-  [...html.matchAll(/<h3>([\s\S]*?)<\/h3>/g)].map(([, h]) => text(h))
+  [...html.matchAll(/<h3>([\s\S]*?)<\/h3>/g)].map(([, h]) => text(h.replace(/ <small>.*?<\/small>/, '')))
 
 /* ---------------- 1. 요약 ---------------- */
 
@@ -147,7 +147,7 @@ test('요약표 — 구분(소스 · 스키마) × 환경, 넘긴 순서대로 �
 
 test('요약표 머리에 환경마다 실제로 견준 날짜를 적는다', () => {
   const html = buildHtmlReport(input([TEST]))
-  assert.match(html, /<th>테스트<small>2026-11-27 → 2026-12-04<\/small><\/th>/)
+  assert.match(html, /<span class="env-name">테스트<\/span><span class="when">2026-11-27 → 2026-12-04<\/span>/)
 })
 
 test('말은 스키마 하나로 — 요약 · 상세 어디에도 DB 라는 말을 섞지 않는다', () => {
@@ -155,11 +155,25 @@ test('말은 스키마 하나로 — 요약 · 상세 어디에도 DB 라는 말
   assert.doesNotMatch(text(html.replace(/<style>[\s\S]*?<\/style>/, '')), /DB/)
 })
 
-test('스키마를 안 쓰면(설정 없음) 스키마 줄과 스키마 절을 통째로 뺀다', () => {
+test('스키마를 안 써도(설정 없음) 요약은 0건 / 0건, 왜 0 인지 각주 — 상세 네 절 모양도 그대로', () => {
   const html = buildHtmlReport(input([{ ...TEST, schema: null }, { ...PROD, schema: null }]))
   const [summary] = tables(html)
-  assert.deepEqual(summary.map((r) => r[0]), ['구분', '소스'])
-  assert.deepEqual(headings(html), ['2-1. 소스 변경 — 테스트', '2-2. 소스 변경 — 운영'])
+  assert.deepEqual(summary[2], ['스키마', '0건', '0건'])
+  assert.match(html, /<li>※1 스키마 위치가 설정돼 있지 않아 비교하지 않았습니다\.<\/li>/)
+  assert.deepEqual(headings(html), [
+    '2-1. 소스 변경 — 테스트',
+    '2-2. 소스 변경 — 운영',
+    '2-3. 스키마 변경 — 테스트',
+    '2-4. 스키마 변경 — 운영',
+  ])
+  assert.match(html, /class="empty">스키마 위치가 설정돼 있지 않아 비교하지 않았습니다\./)
+})
+
+test('요약 숫자 칸 — 바뀐 곳은 강조(has), 0 은 흐리게(zero), 못 견준 곳은 —(na)', () => {
+  const broken: EnvReport = { ...PROD, code: { ok: false, reason: '없음' } }
+  const html = buildHtmlReport(input([TEST, broken]))
+  const cells = [...html.matchAll(/<td class="num (\w+)">/g)].map(([, tone]) => tone)
+  assert.deepEqual(cells, ['has', 'na', 'has', 'zero']) // 소스 테스트 · 운영, 스키마 테스트 · 운영
 })
 
 test('한 환경을 못 견줬으면 그 칸만 — 와 각주, 상세에도 사유를 적는다 (0건으로 읽히면 안 된다)', () => {
@@ -167,7 +181,7 @@ test('한 환경을 못 견줬으면 그 칸만 — 와 각주, 상세에도 사
   const html = buildHtmlReport(input([TEST, broken]))
   const [summary] = tables(html)
   assert.deepEqual(summary[1], ['소스', '2건', '—'])
-  assert.match(html, /<li>운영 소스: 2026-12-04 이전 날짜가 없습니다<\/li>/)
+  assert.match(html, /<li>※1 운영 소스: 2026-12-04 이전 날짜가 없습니다<\/li>/)
   assert.match(html, /비교하지 못했습니다 — 2026-12-04 이전 날짜가 없습니다/)
 })
 
@@ -175,7 +189,7 @@ test('기간 시작 · 끝이 같은 스키마 덤프로 맞춰졌으면 — 로
   const env = { ...TEST, schema: schemaOk([], { left: '2026-11-20', right: '2026-11-20', sameDump: true }) }
   const html = buildHtmlReport(input([env]))
   assert.deepEqual(tables(html)[0][2], ['스키마', '—'])
-  assert.match(html, /<li>테스트 스키마: 기간 안에 새 스키마 덤프가 없어 비교하지 않았습니다 \(시작 · 끝 모두 2026-11-20 덤프\)\.<\/li>/)
+  assert.match(html, /<li>※1 테스트 스키마: 기간 안에 새 스키마 덤프가 없어 비교하지 않았습니다 \(시작 · 끝 모두 2026-11-20 덤프\)\.<\/li>/)
   assert.match(html, /class="empty">기간 안에 새 스키마 덤프가 없어/)
 })
 
@@ -197,12 +211,12 @@ test('상세는 소스-테스트 · 소스-운영 · 스키마-테스트 · 스�
   ])
 })
 
-test('소스 상세 — 소스명 · 내용(바뀐 함수 · 줄 수) · 비고(상태), 추가가 변경보다 먼저', () => {
+test('소스 상세 — 내용은 상태 다음에 바뀐 함수, 줄 수는 없고 비고는 비운다. 추가가 변경보다 먼저', () => {
   const [, detail] = tables(buildHtmlReport(input([TEST])))
   assert.deepEqual(detail, [
     ['소스명', '내용', '비고'],
-    ['rpt/rpt_daily.pc', '+40줄', '추가'],
-    ['ord/ord_create.pc', '함수 추가: chk_base_dt\n함수 변경: ord_create\n+3 −1줄', '변경'],
+    ['rpt/rpt_daily.pc', '추가', ''],
+    ['ord/ord_create.pc', '변경\n함수 추가: chk_base_dt\n함수 변경: ord_create', ''],
   ])
 })
 
@@ -210,15 +224,15 @@ test('스키마 상세 — 테이블마다 한 줄, 안에서 바뀐 항목을 �
   const all = tables(buildHtmlReport(input([TEST])))
   const detail = all[2]
   assert.deepEqual(detail[0], ['테이블명', '내용', '비고'])
-  assert.deepEqual(detail[1], ['TB_RPT', '—', '테이블 추가'])
-  assert.deepEqual(detail[2], ['TB_ORD', '컬럼 ORD_MEMO — 추가 · VARCHAR2(200)', '변경'])
+  assert.deepEqual(detail[1], ['TB_RPT', '테이블 추가\n—', ''])
+  assert.deepEqual(detail[2], ['TB_ORD', '변경\n컬럼 ORD_MEMO — 추가 · VARCHAR2(200)', ''])
 })
 
-test('기본키가 바뀐 테이블은 비고에 경고', () => {
+test('기본키가 바뀐 테이블은 내용의 상태 옆에 경고', () => {
   const t = withColumn('TB_PAY')
   t.primaryKeyChanged = true
   const html = buildHtmlReport(input([{ ...TEST, schema: schemaOk([t]) }]))
-  assert.match(html, /⚠ 기본키 변경/)
+  assert.equal(tables(html)[2][1][1].split('\n')[0], '변경 ⚠ 기본키 변경')
 })
 
 test('바뀐 것이 없으면 표 안에 없다고 적는다', () => {
