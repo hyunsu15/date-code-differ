@@ -92,6 +92,12 @@ export function daysBefore(sortKey: string, days: number): string {
   return new Date(at - days * 86_400_000).toISOString().slice(0, 10).replace(/-/g, '')
 }
 
+/**
+ * 날짜로 고를 수 있는 것 — 날짜 폴더(`Snapshot`)든 스키마 덤프(`SchemaSnapshotRef`)든 최신순 목록이면 된다.
+ * 환경별 보고서가 스키마 덤프에도 같은 "그날 깔려 있던 것" 규칙을 쓴다 (`features/report/envReport.ts`).
+ */
+export type DatedFolder = Pick<Snapshot, 'id' | 'sortKey'>
+
 /** 지난주 프리셋이 견주는 두 금요일 (`YYYYMMDD`) */
 export interface WeekRange {
   /** 지지난주 금요일 — 이 날 깔려 있던 것이 `이전` */
@@ -128,8 +134,8 @@ export function lastWeekRange(today: Date): WeekRange {
  * 환경이 다르면 각 환경에서 같은 기준으로 고른다.
  */
 export function lastWeekSelection(
-  leftSnapshots: readonly Snapshot[],
-  rightSnapshots: readonly Snapshot[],
+  leftSnapshots: readonly DatedFolder[],
+  rightSnapshots: readonly DatedFolder[],
   sameSource: boolean,
   range: WeekRange
 ): Selection | null {
