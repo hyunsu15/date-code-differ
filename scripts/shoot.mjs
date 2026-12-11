@@ -40,6 +40,7 @@ const SHOTS = [
   ['13-help', 'help'],
   ['14-allsame', 'allsame'],
   ['15-lastweek', 'lastweek'],
+  ['16-prune', 'prune'],
 ]
 
 /**
