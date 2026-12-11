@@ -20,6 +20,7 @@ test('고른 것을 그대로 되살린다', () => {
   assert.equal(parseReportKind('code'), 'code')
   assert.equal(parseReportKind('schema'), 'schema')
   assert.equal(parseReportKind('all'), 'all')
+  assert.equal(parseReportKind('html'), 'html')
 })
 
 test('모르는 저장값은 통합으로 — 망가진 값이 엉뚱한 보고서로 둔갑하지 않게', () => {
@@ -37,4 +38,9 @@ test('스키마 위치가 있으면 고른 것 그대로', () => {
   assert.equal(primaryKind('all', true), 'all')
   assert.equal(primaryKind('schema', true), 'schema')
   assert.equal(primaryKind('code', true), 'code')
+})
+
+test('환경별(HTML)은 스키마 위치가 없어도 그대로 — 소스만 담아 받을 수 있다', () => {
+  assert.equal(primaryKind('html', false), 'html')
+  assert.equal(primaryKind('html', true), 'html')
 })

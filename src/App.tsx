@@ -14,7 +14,12 @@ import AllSameNotice from './features/files/AllSameNotice.tsx'
 import FileList from './features/files/FileList.tsx'
 import PackageSummary from './features/packages/PackageSummary.tsx'
 import ReportButton, { type ReportOption } from './features/report/ReportButton.tsx'
-import { loadReportKind, primaryKind, saveReportKind } from './features/report/reportPreference.ts'
+import {
+  loadReportKind,
+  primaryKind,
+  saveReportKind,
+  type ReportChoice,
+} from './features/report/reportPreference.ts'
 import {
   buildReport,
   reportFileName,
@@ -22,6 +27,8 @@ import {
   type ReportKind,
 } from './features/report/report.ts'
 import { loadSchemaForReport } from './features/report/schemaForReport.ts'
+import { buildHtmlReport, htmlReportFileName } from './features/report/htmlReport.ts'
+import { loadEnvReports, rangeText, reportEnvOrder, reportRange } from './features/report/envReport.ts'
 import SchemaPane from './features/schema/SchemaPane.tsx'
 import SnapshotPicker from './features/snapshots/SnapshotPicker.tsx'
 import Toasts from './features/toast/Toasts.tsx'
@@ -127,6 +134,9 @@ interface LoadedSnapshots {
 }
 
 const EMPTY_LOADED: LoadedSnapshots = { source: null, root: '', items: [] }
+
+/** 환경별 보고서의 칸 순서 (`테스트 · 운영`) */
+const ENV_REPORT_ORDER = reportEnvOrder(ENV_CHOICES)
 
 /** 날짜별 변경 수를 아직 못 쓸 때 날짜 목록 위에 적을 말. 쓸 수 있으면 null */
 function changeNoteOf(state: { left: unknown; error: string | null }): string | null {
@@ -1025,8 +1035,10 @@ export default function App() {
   /**
    * 보고서 종류마다 지금 받을 수 있는지, 못 받으면 왜인지 (`ReportButton` 이 메뉴에 그대로 적는다).
    */
-  const reportOptions = useMemo((): Record<ReportKind, ReportOption> => {
+  const reportOptions = useMemo((): Record<ReportChoice, ReportOption> => {
     const codeReady = Boolean(comparison) && !comparing
+    // 환경별은 지금 비교의 날짜(또는 지난주)를 기간으로 삼는다 — 날짜를 못 읽는 폴더 이름이면 맞출 수 없다
+    const ranged = comparison !== null && reportRange(dateIntent.current, comparison, new Date()) !== null
     const codeWait = comparing ? '소스를 비교하는 중입니다' : '소스 비교가 끝나면 받을 수 있습니다'
     const noSchema = '스키마 위치가 설정돼 있지 않습니다 (⚙ 설정 → 위치 → 스키마 폴더)'
     return {
@@ -1043,6 +1055,13 @@ export default function App() {
         reason: schemaConfigured ? codeWait : noSchema,
         hint: '소스 + 스키마를 한 문서로 (스키마는 소스 날짜에 맞춤)',
       },
+      html: {
+        ok: codeReady && ranged,
+        reason: codeReady ? '날짜 폴더 이름에서 날짜를 읽지 못해 환경마다 맞출 수 없습니다' : codeWait,
+        hint: `같은 기간 ${ENV_REPORT_ORDER.map((e) => e.label).join(' · ') || '환경'}별 소스${
+          schemaConfigured ? ' · 스키마' : ''
+        } 변경 (.html)`,
+      },
     }
   }, [comparison, comparing, schemaConfigured, pinnedSchema])
 
@@ -1055,9 +1074,54 @@ export default function App() {
    * 통합 보고서에서 스키마를 못 읽으면 소스만 담아 받되 **빠졌다고 알린다** — 모르고 공지에
    * 붙이면 "스키마 변경 없음" 으로 읽힌다. 스키마 보고서에서 못 읽으면 낼 것이 없어 받지 않는다.
    */
+  /**
+   * 환경별 HTML 보고서 (`features/report/htmlReport.ts`) — 같은 기간을 환경마다 따로 견준다.
+   * 지금 화면의 비교가 그중 한 환경 · 같은 날짜면 그대로 쓴다(`known`). 한 환경이 실패해도 그 칸에 사유를 적고 받는다.
+   */
+  const downloadEnvReport = useCallback(async (): Promise<void> => {
+    if (!comparison) return
+    const range = reportRange(dateIntent.current, comparison, new Date())
+    if (!range) return
+    setReporting(true)
+    try {
+      const envs = await loadEnvReports({
+        base,
+        envs: ENV_REPORT_ORDER,
+        range,
+        options,
+        myExclude,
+        mySchemaExclude,
+        schemaConfigured,
+        known: sameSource
+          ? { envPath: leftEnvPath, left: comparison.left, right: comparison.right, files: includedFiles }
+          : null,
+      })
+      const html = buildHtmlReport({
+        envs,
+        basis: rangeText(dateIntent.current, range),
+        createdAt: new Date().toLocaleString('ko-KR'),
+      })
+      downloadText(htmlReportFileName(range), html, 'text/html')
+    } finally {
+      setReporting(false)
+    }
+  }, [
+    comparison,
+    base,
+    options,
+    myExclude,
+    mySchemaExclude,
+    schemaConfigured,
+    sameSource,
+    leftEnvPath,
+    includedFiles,
+  ])
+
   const downloadReport = useCallback(
-    async (kind: ReportKind): Promise<void> => {
-      if (!reportOptions[kind].ok) return
+    async (choice: ReportChoice): Promise<void> => {
+      if (!reportOptions[choice].ok) return
+      if (choice === 'html') return downloadEnvReport()
+      const kind: ReportKind = choice
       setReporting(true)
       const leftEnv = envById(envPair.left).label
       const rightEnv = envById(envPair.right).label
@@ -1113,6 +1177,7 @@ export default function App() {
     },
     [
       reportOptions,
+      downloadEnvReport,
       envPair,
       comparison,
       includedFiles,

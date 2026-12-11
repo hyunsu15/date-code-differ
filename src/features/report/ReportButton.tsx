@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { ReportKind } from './report.ts'
+import type { ReportChoice } from './reportPreference.ts'
 
 /** 고를 수 있는지, 못 고르면 왜인지 — 잠긴 이유가 보여야 한다 */
 export interface ReportOption {
@@ -12,26 +13,33 @@ export interface ReportOption {
 
 interface ReportButtonProps {
   /** 본 버튼이 받을 보고서 — 마지막으로 고른 것 (`reportPreference.ts`) */
-  primary: ReportKind
+  primary: ReportChoice
   /** 지금 탭 — 메뉴에 `지금 탭` 으로 표시만 한다 */
   tab: Exclude<ReportKind, 'all'>
-  options: Record<ReportKind, ReportOption>
+  options: Record<ReportChoice, ReportOption>
   /** 만드는 중 (스키마를 읽는 동안) */
   busy: boolean
   /** 본 버튼 — 그대로 받는다 */
-  onDownload: (kind: ReportKind) => void
+  onDownload: (kind: ReportChoice) => void
   /** 메뉴에서 고름 — 받고, 그 종류를 본 버튼으로 삼는다 */
-  onPick: (kind: ReportKind) => void
+  onPick: (kind: ReportChoice) => void
 }
 
-const LABEL: Record<ReportKind, string> = {
+const LABEL: Record<ReportChoice, string> = {
   code: '소스 보고서',
   schema: '스키마 보고서',
   all: '통합 보고서',
+  html: '환경별 보고서',
 }
 
-/** 메뉴 순서 — 통합을 맨 위에. 가장 많이 받는 것이라 메뉴를 열면 바로 포커스가 간다 */
-const ORDER: ReportKind[] = ['all', 'code', 'schema']
+/** 받는 파일 형식 — 버튼 툴팁에 적는다 */
+const FORMAT: Record<ReportChoice, string> = { code: '.md', schema: '.md', all: '.md', html: '.html' }
+
+/**
+ * 메뉴 순서 — 통합을 맨 위에. 가장 많이 받는 것이라 메뉴를 열면 바로 포커스가 간다.
+ * 환경별(HTML)은 지금 좌우 한 쌍이 아니라 환경마다 따로 견주는 다른 질문이라 맨 아래에 둔다.
+ */
+const ORDER: ReportChoice[] = ['all', 'code', 'schema', 'html']
 
 /** 메뉴 폭 (`styles.css` 의 `.report-menu` 와 같게) — 어느 쪽으로 열지 가를 때 쓴다 */
 const MENU_WIDTH = 280
@@ -97,7 +105,7 @@ export default function ReportButton({
     caretRef.current?.focus()
   }
 
-  const pick = (kind: ReportKind): void => {
+  const pick = (kind: ReportChoice): void => {
     setOpen(false)
     onPick(kind)
   }
@@ -128,7 +136,7 @@ export default function ReportButton({
         className="btn sm"
         onClick={() => onDownload(primary)}
         disabled={!main.ok || busy}
-        title={main.ok ? `${main.hint}\n.md 파일로 내려받습니다` : main.reason}
+        title={main.ok ? `${main.hint}\n${FORMAT[primary]} 파일로 내려받습니다` : main.reason}
       >
         {busy ? '⬇ 만드는 중…' : `⬇ ${LABEL[primary]}`}
       </button>
@@ -141,7 +149,7 @@ export default function ReportButton({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label="보고서 종류 고르기"
-        title="다른 보고서 고르기 (통합 · 소스 · 스키마) — 고른 것이 버튼에 남습니다"
+        title="다른 보고서 고르기 (통합 · 소스 · 스키마 · 환경별) — 고른 것이 버튼에 남습니다"
       >
         ▾
       </button>
