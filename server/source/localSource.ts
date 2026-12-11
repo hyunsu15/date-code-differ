@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { safeRelativePath, SKIP_DIR_RE } from '../../src/lib/fileTypes.ts'
 import { decodeText } from './decode.ts'
-import { SourceError, type RawFile, type SnapshotSource } from './types.ts'
+import { isPlainFileName, SourceError, type RawFile, type SnapshotSource } from './types.ts'
 import type { TextEncodingName } from '../../src/types.ts'
 
 /** 이 PC 의 폴더를 읽는 소스 */
@@ -102,6 +102,23 @@ export class LocalSource implements SnapshotSource {
       return entries.filter((e) => e.isFile()).map((e) => e.name)
     } catch {
       return []
+    }
+  }
+
+  /** 루트 밖 폴더의 파일을 지운다. 경로 규칙은 `listFileNames` 와 같다 */
+  async deleteFiles(dir: string, names: readonly string[]): Promise<void> {
+    const bad = names.find((n) => !isPlainFileName(n))
+    if (bad !== undefined) throw new SourceError(`지울 수 없는 파일 이름입니다: ${bad}`, 'INVALID_FILE_NAME')
+
+    const base = path.resolve(this.projectRoot, dir)
+    for (const name of names) {
+      const file = path.join(base, name)
+      try {
+        await fs.unlink(file)
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === 'ENOENT') continue
+        throw new SourceError(`${file}\n${(e as Error).message}`, 'LOCAL_DELETE_FAILED')
+      }
     }
   }
 

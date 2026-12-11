@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import type { ExecException } from 'node:child_process'
 import {
   buildSshArgs,
+  deleteFilesCommand,
   formatSshCommand,
   joinRemote,
   listDirsCommand,
@@ -151,6 +152,15 @@ test('루트 존재 확인을 위한 별도 명령을 만들지 않는다', () =
   // "접속 실패"가 갈린다 — 요청마다 접속이 한 번 줄었다.
   const commands = [listDirsCommand('/x'), listFilesCommand('/x', ['d']), readFilesCommand('/x', ['y.pc'])]
   for (const cmd of commands) assert.equal(/test -d/.test(cmd), false, cmd)
+})
+
+test('덤프 지우기는 폴더로 들어간 뒤에만 rm 하고 이름마다 따옴표로 감싼다', () => {
+  assert.equal(
+    deleteFilesCommand('/data/db schema/prod', ["snapshot_prod_2026-10-02.txt", "it's.txt"]),
+    "cd '/data/db schema/prod' && rm -f -- 'snapshot_prod_2026-10-02.txt' 'it'\\''s.txt'"
+  )
+  // 홈 기준 경로는 원격에서 풀리게 ~ 를 따옴표 밖에 둔다
+  assert.ok(deleteFilesCommand('~/schema/prod', ['a.txt']).startsWith("cd ~/'schema/prod' && "))
 })
 
 test('파일 목록은 GNU 전용 옵션을 쓰지 않는다', () => {

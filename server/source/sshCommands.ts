@@ -202,6 +202,16 @@ export const readFilesCommand = (snapshotDir: string, relPaths: readonly string[
 export const readTextFileCommand = (remotePath: string): string =>
   fileFragment(quoteRemotePath(remotePath))
 
+/**
+ * **스냅샷 밖** 폴더의 파일 몇 개를 지운다 — 원격에서 도는 유일한 쓰기 명령 (개발 서버의 덤프 정리).
+ *
+ * `cd` 가 실패하면(폴더 없음) `rm` 까지 가지 않는다. `rm -f` 라 이미 없는 파일은 실패가 아니다.
+ * 이름은 하나씩 작은따옴표로 감싸고 `--` 뒤에 둬 `-` 로 시작해도 옵션으로 읽히지 않는다.
+ * 덤프 이름은 30자 안팎이라 수백 개여도 명령 길이 상한(`MAX_COMMAND_CHARS`)에 한참 못 미친다.
+ */
+export const deleteFilesCommand = (dir: string, names: readonly string[]): string =>
+  `cd ${quoteRemotePath(dir)} && rm -f -- ${names.map(shellQuote).join(' ')}`
+
 /** 원격 명령 한 줄의 길이 상한. 가장 빡빡한 ARG_MAX(Solaris 1MB)를 넉넉히 밑돈다 */
 const MAX_COMMAND_CHARS = 60_000
 /** 한 번에 받을 파일 수 상한 — 응답이 `MAX_BUFFER` 를 넘지 않게 한다 (sshSource.ts) */

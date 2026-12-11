@@ -4,6 +4,7 @@ import {
   buildSshArgs,
   chunkPaths,
   chunkSnapshotIds,
+  deleteFilesCommand,
   formatSshCommand,
   joinRemote,
   listDirsCommand,
@@ -17,11 +18,12 @@ import {
   readTextFileCommand,
 } from './sshCommands.ts'
 import { decodeText } from './decode.ts'
-import { SourceError, type RawFile, type SnapshotSource } from './types.ts'
+import { isPlainFileName, SourceError, type RawFile, type SnapshotSource } from './types.ts'
 import type { SshSourceConfig } from '../../src/types.ts'
 
 /**
  * SSH 로 원격 폴더를 읽는 소스. **읽기만 하고 내려받지 않는다** (`cat` 으로 표준출력을 받는다).
+ * 예외는 개발 서버의 덤프 정리가 부르는 `deleteFiles` 하나다.
  * 라이브러리 없이 `execFile('ssh', ...)` 로 실행한다 — 인자 배열이라 로컬 셸 보간이 없다.
  */
 
@@ -137,6 +139,14 @@ export class SshSource implements SnapshotSource {
   async listFileNames(dir: string): Promise<string[]> {
     const out = await this.run(listDirsCommand(dir), { allowExitFailure: true })
     return out === null ? [] : parseFileListing(this.decode(out))
+  }
+
+  /** 스냅샷 밖 폴더의 파일을 지운다 (개발 서버의 덤프 정리). 원격 명령이 실패하면 오류다 */
+  async deleteFiles(dir: string, names: readonly string[]): Promise<void> {
+    const bad = names.find((n) => !isPlainFileName(n))
+    if (bad !== undefined) throw new SourceError(`지울 수 없는 파일 이름입니다: ${bad}`, 'INVALID_FILE_NAME')
+    if (names.length === 0) return
+    await this.run(deleteFilesCommand(dir, names))
   }
 
   /** 원격 바이트를 설정한 인코딩으로 옮긴다. 파일명도 같은 규칙으로 읽는다 */

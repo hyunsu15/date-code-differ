@@ -63,7 +63,22 @@ export interface SnapshotSource {
    *          상태가 정상 흐름이라 오류로 만들지 않는다
    */
   listFileNames(dir: string): Promise<string[]>
+
+  /**
+   * **스냅샷 밖에 있는** 폴더에서 파일 몇 개를 지운다 — 이 인터페이스의 **유일한 쓰기 동작**이다.
+   *
+   * 개발 서버의 "변경 없는 스키마 덤프 정리"(`server/schemaPrune.ts`)만 부른다. 배포 서버(`main.ts`)와
+   * 미리보기 서버에는 그 경로가 붙지 않는다. 경로 규칙은 `listFileNames` 와 같다.
+   *
+   * @param names 파일 이름들 (경로 아님). `/` · `\` 가 들어 있거나 `.` · `..` 이면 아무것도 지우지 않고 던진다
+   *              — 이미 없는 파일은 지운 것으로 친다
+   */
+  deleteFiles(dir: string, names: readonly string[]): Promise<void>
 }
+
+/** `deleteFiles` 에 넘길 수 있는 파일 이름인지 — 폴더 밖으로 나가는 이름을 막는다 */
+export const isPlainFileName = (name: string): boolean =>
+  name !== '' && name !== '.' && name !== '..' && !name.includes('/') && !name.includes('\\')
 
 /** 접속·경로 문제를 화면에 그대로 보여주기 위한 오류 */
 export class SourceError extends Error {

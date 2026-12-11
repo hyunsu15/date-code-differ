@@ -79,7 +79,7 @@ export function schemaDateFrom(pattern: string, env: string, fileName: string): 
 }
 
 /** `<root>/<env>/<파일>` — 환경을 안 쓰면 가운데 단이 빠진다 */
-const joinPath = (...parts: string[]): string =>
+export const joinPath = (...parts: string[]): string =>
   parts
     .filter((p) => p.trim())
     .map((p) => p.replace(/[\\/]+$/, ''))
