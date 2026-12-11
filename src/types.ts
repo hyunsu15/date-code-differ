@@ -233,6 +233,11 @@ export interface ComparedFile {
    * 알려면 둘을 갈라 둬야 한다.
    */
   excludedLocal?: boolean
+  /**
+   * 이 파일에 **정의된** 함수 — 왼쪽 · 오른쪽에서 뽑아 이름으로 합친 것 (`lib/functionIndex.ts`).
+   * 파일 목록 검색이 경로와 함께 이 이름도 찾는다. 선언(`;` 로 끝나는 원형)은 들어 있지 않다.
+   */
+  functions: ComparedFunction[]
 }
 
 /**

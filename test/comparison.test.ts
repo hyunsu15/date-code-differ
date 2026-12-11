@@ -108,6 +108,28 @@ test('좌우 비교 — 신규/삭제/변경/동일을 구분한다', async () =
   assert.equal(find(res.files, 'cmm/cmm_util.pc').status, 'same')
 })
 
+test('파일마다 정의된 함수를 싣는다 — 함수 판정은 그 함수 안에 바뀐 줄이 있는지로 가린다', async () => {
+  const res = await compareSnapshots(cfg, at('2026-07-01'), at('2026-08-01'), DEFAULT_OPTIONS)
+
+  // 머리말 · include 만 늘어 줄이 밀렸지만 본문은 그대로인 함수는 동일, 로그를 넣은 ord_create 만 변경
+  const ord = find(res.files, 'ord/ord_create.pc')
+  assert.deepEqual(
+    ord.functions.map((f) => `${f.name}:${f.status}:${f.leftLine}>${f.rightLine}`),
+    [
+      'chk_ord_qty:same:26>28',
+      'chk_ord_prc:same:35>37',
+      'get_balance:same:44>46',
+      'get_credit_limit:same:59>61',
+      'gen_ord_no:same:77>79',
+      'ord_create:modified:89>91',
+    ]
+  )
+  // 선언만 있는 헤더에는 없다
+  assert.deepEqual(find(res.files, 'ord/ord_common.h').functions, [])
+  // 새로 생긴 파일의 함수는 모두 추가
+  assert.ok(find(res.files, 'stl/stl_daily.pc').functions.every((f) => f.status === 'added'))
+})
+
 test('한쪽에만 있는 파일도 통계를 채운다 — 전체 합계가 실제 변경량을 반영해야 한다', async () => {
   const res = await compareSnapshots(cfg, at('2026-07-01'), at('2026-08-01'), DEFAULT_OPTIONS)
 

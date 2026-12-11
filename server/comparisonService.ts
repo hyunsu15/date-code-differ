@@ -1,4 +1,5 @@
 import { buildFileDiff } from '../src/lib/diffEngine.ts'
+import { compareFunctions } from '../src/lib/functionIndex.ts'
 import { DEFAULT_OPTIONS } from '../src/lib/normalize.ts'
 import { NO_EXCLUDE, type ExcludeState } from './excludeRules.ts'
 import {
@@ -266,7 +267,9 @@ function compareOne(
   // 한쪽에만 있는 파일도 빈 파일과 비교해 통계를 채운다.
   // 그래야 전체 합계와 패키지 요약이 실제 변경 줄 수를 반영한다.
   // 읽기 실패는 "내용 없음"으로 취급해 목록에서 사라지지 않게 한다
-  const { stats } = buildFileDiff(leftText ?? '', rightText ?? '', options)
+  const { stats, rows } = buildFileDiff(leftText ?? '', rightText ?? '', options)
+  // 함수명 검색용 — 본문은 여기서만 손에 있으므로 이 자리에서 뽑는다 (파일을 더 읽지 않는다)
+  const functions = compareFunctions(relPath, leftText, rightText, rows)
 
   const status: FileStatus = !left
     ? 'added'
@@ -276,7 +279,7 @@ function compareOne(
         ? 'same'
         : 'modified'
 
-  return { ...base, status, stats }
+  return { ...base, status, stats, functions }
 }
 
 /**

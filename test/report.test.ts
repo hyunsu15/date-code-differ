@@ -52,6 +52,7 @@ const file = (path: string, status: FileStatus, stats: Partial<DiffStats> = {}):
   rightSize: status === 'removed' ? null : 100,
   excluded: false,
   excludedBy: null,
+  functions: [],
 })
 
 const section = (kind: SchemaKind, counts: Partial<SchemaSection> = {}): SchemaSection => ({
