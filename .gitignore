@@ -19,3 +19,6 @@ change/deploy.env
 # 스키마 덤프가 받은 프로그램(sqlplus) · 만든 파일
 shl/oracle/
 shl/out/
+
+# 스냅샷 용량 줄이기(date-code-diff-snapshot-prune.sh)가 스크립트 옆에 남기는 기록 · 잠금
+.snapshot-prune/
