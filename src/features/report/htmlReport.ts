@@ -163,7 +163,8 @@ function summary(input: HtmlReportInput): string {
 /* ---------------- 2. 상세 ---------------- */
 
 /**
- * 소스 한 건의 "내용" — 상태(추가 · 삭제 · 변경)를 맨 앞 줄에 글자로(배지 없이), 그 아래 바뀐 **함수**를 상태별로.
+ * 소스 한 건의 "내용" — 바뀐 **함수**를 상태별로(`함수 추가: …`). 바뀐 함수를 못 찾은 파일(헤더 · 함수 밖만 바뀜)만
+ * 파일 상태(추가 · 삭제 · 변경)를 적는다 — 둘 다 적으면 `추가` / `함수 추가:` 처럼 같은 말이 겹쳐 읽힌다.
  * 함수 이름이 있어야 받는 사람이 "무엇을 고친 배포인지" 를 읽는다. 줄 수는 넣지 않는다(사용자 요청).
  */
 function fileDetail(file: ComparedFile): string {
@@ -174,7 +175,7 @@ function fileDetail(file: ComparedFile): string {
       return names.length > 0 ? `<div>함수 ${esc(STATUS_LABEL[status])}: ${esc(names.join(', '))}</div>` : ''
     })
     .filter(Boolean)
-  return `<div class="state">${esc(STATUS_LABEL[file.status])}</div>${lines.join('')}`
+  return lines.length > 0 ? lines.join('') : `<div class="state">${esc(STATUS_LABEL[file.status])}</div>`
 }
 
 /** 상세 표 네 개의 칸 너비를 맞춘다 — 빈 표도 줄이 같아야 위아래로 읽힌다 */

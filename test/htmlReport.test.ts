@@ -213,12 +213,12 @@ test('상세는 소스-테스트 · 소스-운영 · 스키마-테스트 · 스�
   ])
 })
 
-test('소스 상세 — 내용은 상태 다음에 바뀐 함수, 줄 수는 없고 비고는 비운다. 추가가 변경보다 먼저', () => {
+test('소스 상세 — 내용은 바뀐 함수만(상태를 겹쳐 적지 않는다), 함수가 없으면 상태. 비고는 비운다. 추가가 변경보다 먼저', () => {
   const [, detail] = tables(buildHtmlReport(input([TEST])))
   assert.deepEqual(detail, [
     ['소스명', '내용', '비고'],
     ['rpt/rpt_daily.pc', '추가', ''],
-    ['ord/ord_create.pc', '변경\n함수 추가: chk_base_dt\n함수 변경: ord_create', ''],
+    ['ord/ord_create.pc', '함수 추가: chk_base_dt\n함수 변경: ord_create', ''],
   ])
 })
 
