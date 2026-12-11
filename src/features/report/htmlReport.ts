@@ -72,8 +72,8 @@ const period = (left: string, right: string): string => (left === right ? left :
 const changed = <T extends { status: FileStatus }>(items: readonly T[]): T[] =>
   items.filter((item) => item.status !== 'same')
 
-const badge = (status: FileStatus, text = STATUS_LABEL[status]): string =>
-  `<span class="badge ${status}">${esc(text)}</span>`
+/** 상세 표에서 바뀐 것이 없을 때의 말 — 소스 · 스키마 모두 같다 */
+const NO_CHANGE = '변경사항 없습니다.'
 
 /* ---------------- 1. 요약 ---------------- */
 
@@ -163,7 +163,7 @@ function summary(input: HtmlReportInput): string {
 /* ---------------- 2. 상세 ---------------- */
 
 /**
- * 소스 한 건의 "내용" — 상태(추가 · 삭제 · 변경)를 맨 앞에, 그 아래 바뀐 **함수**를 상태별로.
+ * 소스 한 건의 "내용" — 상태(추가 · 삭제 · 변경)를 맨 앞 줄에 글자로(배지 없이), 그 아래 바뀐 **함수**를 상태별로.
  * 함수 이름이 있어야 받는 사람이 "무엇을 고친 배포인지" 를 읽는다. 줄 수는 넣지 않는다(사용자 요청).
  */
 function fileDetail(file: ComparedFile): string {
@@ -174,8 +174,11 @@ function fileDetail(file: ComparedFile): string {
       return names.length > 0 ? `<div>함수 ${esc(STATUS_LABEL[status])}: ${esc(names.join(', '))}</div>` : ''
     })
     .filter(Boolean)
-  return `<div class="state">${badge(file.status)}</div>${lines.join('')}`
+  return `<div class="state">${esc(STATUS_LABEL[file.status])}</div>${lines.join('')}`
 }
+
+/** 상세 표 네 개의 칸 너비를 맞춘다 — 빈 표도 줄이 같아야 위아래로 읽힌다 */
+const DETAIL_COLS = '<colgroup><col class="c-name"><col><col class="c-note"></colgroup>'
 
 /** 비고는 비워 둔다 — 받은 사람이 인쇄본에 손으로 적는 칸이다 */
 const NOTE_CELL = '<td class="note"></td>'
@@ -188,13 +191,13 @@ function codeSection(no: string, env: EnvReport): string {
   const when = part.ok ? ` <small>${esc(period(part.left, part.right))}</small>` : ''
   const head = `<h3>${no} 소스 변경 — ${esc(envName(env.env))}${when}</h3>`
   const table = (body: string): string =>
-    `<table class="detail"><thead><tr><th>소스명</th><th>내용</th><th>비고</th></tr></thead><tbody>${body}</tbody></table>`
+    `<table class="detail">${DETAIL_COLS}<thead><tr><th>소스명</th><th>내용</th><th>비고</th></tr></thead><tbody>${body}</tbody></table>`
 
   if (!part.ok) return `${head}\n${table(emptyRow(3, `비교하지 못했습니다 — ${part.reason}`))}`
   const files = changed(part.items).sort(
     (a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.path.localeCompare(b.path)
   )
-  if (files.length === 0) return `${head}\n${table(emptyRow(3, '바뀐 소스가 없습니다.'))}`
+  if (files.length === 0) return `${head}\n${table(emptyRow(3, NO_CHANGE))}`
 
   const rows = files.map(
     (f) => `<tr><td class="name">${esc(f.path)}</td><td>${fileDetail(f)}</td>${NOTE_CELL}</tr>`
@@ -216,7 +219,7 @@ function schemaRows(tables: readonly TableDiff[]): string[] {
     const pk = t?.primaryKeyChanged ? ' <span class="warn">⚠ 기본키 변경</span>' : ''
     const label = status === 'modified' ? STATUS_LABEL.modified : `테이블 ${STATUS_LABEL[status]}`
     const items = `<ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`
-    return `<tr><td class="name">${esc(name)}</td><td><div class="state">${badge(status, label)}${pk}</div>${items}</td>${NOTE_CELL}</tr>`
+    return `<tr><td class="name">${esc(name)}</td><td><div class="state">${esc(label)}${pk}</div>${items}</td>${NOTE_CELL}</tr>`
   })
 }
 
@@ -224,15 +227,16 @@ function schemaSection(no: string, env: EnvReport, part: EnvSchemaPart | null): 
   const when = part?.ok && !part.sameDump ? ` <small>${esc(period(part.left, part.right))}</small>` : ''
   const head = `<h3>${no} 스키마 변경 — ${esc(envName(env.env))}${when}</h3>`
   const table = (body: string): string =>
-    `<table class="detail"><thead><tr><th>테이블명</th><th>내용</th><th>비고</th></tr></thead><tbody>${body}</tbody></table>`
+    `<table class="detail">${DETAIL_COLS}<thead><tr><th>테이블명</th><th>내용</th><th>비고</th></tr></thead><tbody>${body}</tbody></table>`
 
-  if (!part) return `${head}\n${table(emptyRow(3, NO_SCHEMA))}`
+  // 설정이 없어 0건 — 사유는 요약표 각주가 말한다. 상세는 다른 빈 절과 같은 말로
+  if (!part) return `${head}\n${table(emptyRow(3, NO_CHANGE))}`
   if (!part.ok) return `${head}\n${table(emptyRow(3, `비교하지 못했습니다 — ${part.reason}`))}`
   if (part.sameDump) {
     return `${head}\n${table(emptyRow(3, sameDumpText(part.left)))}`
   }
   const rows = schemaRows(part.items)
-  if (rows.length === 0) return `${head}\n${table(emptyRow(3, '바뀐 테이블이 없습니다.'))}`
+  if (rows.length === 0) return `${head}\n${table(emptyRow(3, NO_CHANGE))}`
 
   // "추가" 가 무엇을 뜻하는지 실제 날짜로 못 박는다 (`schemaWording.changeLegend`)
   const side = (date: string) => ({ env: env.env, date })
@@ -285,18 +289,16 @@ tbody th { background: #fafafa; width: 120px; }
 .summary td.zero b, .summary td.zero .unit { color: #aeaeb2; }
 .summary td.na { font-size: 22px; color: #8e8e93; }
 .mark { margin-left: 2px; font-size: 11px; font-weight: 600; color: #c62828; }
-.detail td.name { font-family: Consolas, "D2Coding", monospace; word-break: break-all; width: 32%; }
-.detail td.note { width: 160px; }
-.state { margin-bottom: 2px; }
+.detail { table-layout: fixed; }
+.detail col.c-name { width: 32%; }
+.detail col.c-note { width: 160px; }
+.detail td.name { font-family: Consolas, "D2Coding", monospace; word-break: break-all; }
+.state { font-weight: 600; }
 .detail ul { margin: 0; padding-left: 18px; }
 .empty { color: #555; text-align: center; }
 .legend, .notes { color: #555; font-size: 13px; }
 .legend { margin: 0 0 6px; }
 .notes { margin: 8px 0 0; padding-left: 0; list-style: none; }
-.badge { display: inline-block; padding: 1px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; border: 1px solid; }
-.badge.added { color: #1a7f37; border-color: #1a7f37; background: #e6f4ea; }
-.badge.removed { color: #c62828; border-color: #c62828; background: #fdecea; }
-.badge.modified { color: #9a5b00; border-color: #b26a00; background: #fff4e0; }
 .warn { color: #c62828; font-size: 12px; font-weight: 600; }
 @media print {
   .summary td.has { -webkit-print-color-adjust: exact; print-color-adjust: exact; }

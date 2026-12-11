@@ -166,7 +166,9 @@ test('스키마를 안 써도(설정 없음) 요약은 0건 / 0건, 왜 0 인지
     '2-3. 스키마 변경 — 테스트',
     '2-4. 스키마 변경 — 운영',
   ])
-  assert.match(html, /class="empty">스키마 위치가 설정돼 있지 않아 비교하지 않았습니다\./)
+  // 사유는 요약 각주에 — 상세는 다른 빈 절과 같은 말
+  assert.deepEqual(tables(html)[3][1], ['변경사항 없습니다.'])
+  assert.deepEqual(tables(html)[4][1], ['변경사항 없습니다.'])
 })
 
 test('요약 숫자 칸 — 바뀐 곳은 강조(has), 0 은 흐리게(zero), 못 견준 곳은 —(na)', () => {
@@ -235,11 +237,17 @@ test('기본키가 바뀐 테이블은 내용의 상태 옆에 경고', () => {
   assert.equal(tables(html)[2][1][1].split('\n')[0], '변경 ⚠ 기본키 변경')
 })
 
-test('바뀐 것이 없으면 표 안에 없다고 적는다', () => {
+test('바뀐 것이 없으면 소스 · 스키마 표 모두 변경사항 없습니다', () => {
   const quiet: EnvReport = { env: '운영', code: { ok: true, left: 'a', right: 'a', items: [] }, schema: schemaOk([]) }
-  const html = buildHtmlReport(input([quiet]))
-  assert.match(html, /바뀐 소스가 없습니다\./)
-  assert.match(html, /바뀐 테이블이 없습니다\./)
+  const all = tables(buildHtmlReport(input([quiet])))
+  assert.deepEqual(all[1][1], ['변경사항 없습니다.'])
+  assert.deepEqual(all[2][1], ['변경사항 없습니다.'])
+})
+
+test('상세 내용의 상태는 배지 없이 글자로', () => {
+  const html = buildHtmlReport(input([TEST]))
+  assert.doesNotMatch(html, /badge/)
+  assert.match(html, /<div class="state">변경<\/div>/)
 })
 
 test('파일 · 테이블 이름의 < & 는 글자로 — 문서가 깨지거나 스크립트가 돌지 않는다', () => {
