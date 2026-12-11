@@ -85,12 +85,12 @@ function fileChange(file: ComparedFile): string {
 /**
  * 스키마 날짜가 소스 날짜와 어긋났을 때 표 아래에 붙일 설명. 안 어긋났으면 빈 문자열.
  *
- * 같은 덤프로 맞춰졌으면 그것만 말한다 — "가장 가까운 것을 썼다" 보다
+ * 같은 덤프로 맞춰졌으면 그것만 말한다 — "그 시점 덤프를 썼다" 보다
  * "그 사이에 덤프가 없어 견주지 못했다" 가 받는 사람이 알아야 할 사실이다.
  */
 function schemaDateNote(s: SchemaReportPart): string {
   if (s.sameDump) {
-    return `※ 스키마는 두 날짜 사이에 덤프가 없어 비교하지 않았습니다 (가장 가까운 덤프가 둘 다 ${s.left.date}).`
+    return `※ 스키마는 두 날짜 사이에 덤프가 없어 비교하지 않았습니다 (그 시점 덤프가 둘 다 ${s.left.date}).`
   }
   const swaps = [
     [s.wanted.left, s.left.date],
@@ -100,7 +100,7 @@ function schemaDateNote(s: SchemaReportPart): string {
     .map(([wanted, used]) => `${wanted} 대신 ${used}`)
   const unique = [...new Set(swaps)]
   if (unique.length === 0) return ''
-  return `※ 스키마는 같은 날짜의 덤프가 없어 가장 가까운 덤프로 비교했습니다 (${unique.join(', ')}).`
+  return `※ 스키마는 같은 날짜의 덤프가 없어 그 시점 덤프(그날 또는 그 앞의 가장 최근)로 비교했습니다 (${unique.join(', ')}).`
 }
 
 /**

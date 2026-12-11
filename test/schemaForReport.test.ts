@@ -91,12 +91,12 @@ const args = (over: Partial<Parameters<typeof loadSchemaForReport>[0]> = {}) => 
   ...over,
 })
 
-test('소스 날짜에 가장 가까운 덤프로 맞춘다 — 앞이든 뒤든', async () => {
+test('소스 날짜에 그 시점 덤프로 맞춘다 — 뒤가 더 가까워도 앞의 가장 최근', async () => {
   server.list = { left: refs('2026-09-03', '2026-08-01'), right: refs('2026-08-20', '2026-07-01') }
   const res = await loadSchemaForReport(args())
-  // 왼쪽: 9/1 에서 이틀 뒤가 한 달 전보다 가깝다. 오른쪽: 12일 전이 두 달 전보다 가깝다
-  assert.deepEqual(asked, { left: '2026-09-03', right: '2026-08-20' })
-  assert.deepEqual([res?.left, res?.right], ['2026-09-03', '2026-08-20'])
+  // 왼쪽: 9/1 에는 이틀 뒤 덤프가 아직 없다 — 8/1 이 그날 걸려 있던 것. 오른쪽: 8/20
+  assert.deepEqual(asked, { left: '2026-08-01', right: '2026-08-20' })
+  assert.deepEqual([res?.left, res?.right], ['2026-08-01', '2026-08-20'])
 })
 
 test('같은 환경에서 두 날짜가 같은 덤프로 맞춰지면 견주지 않고 sameDump 로 알린다', async () => {

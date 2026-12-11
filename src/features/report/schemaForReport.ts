@@ -9,7 +9,7 @@ interface SchemaForReportArgs {
   leftEnv: string
   rightEnv: string
   sameSource: boolean
-  /** 보고서에 실리는 소스 날짜 — 스키마는 여기에 가장 가까운 덤프로 맞춘다 */
+  /** 보고서에 실리는 소스 날짜 — 스키마는 그 시점 덤프(그날 또는 그 앞의 가장 최근)로 맞춘다 */
   codeLeft: string
   codeRight: string
   /**
@@ -34,7 +34,7 @@ export interface SchemaForReport {
   sameDump: boolean
 }
 
-/** 소스 날짜마다 가장 가까운 덤프. 그 환경에 덤프가 없으면 빈 문자열 */
+/** 소스 날짜마다 그 시점 덤프 (`matchSchemaDate`). 그 환경에 덤프가 없으면 빈 문자열 */
 async function nearestDumps(args: SchemaForReportArgs): Promise<{ left: string; right: string }> {
   const list = await fetchSchemaSnapshots(args.source, args.leftEnv, args.rightEnv)
   return { left: matchSchemaDate(list.left, args.codeLeft), right: matchSchemaDate(list.right, args.codeRight) }

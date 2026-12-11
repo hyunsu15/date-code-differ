@@ -262,16 +262,16 @@ test('스키마 날짜가 소스와 같으면 따로 적지 않는다', () => {
   assert.ok(!buildReport(full).includes('※'))
 })
 
-test('가까운 덤프로 바꿔 썼으면 어느 날짜 대신 무엇을 썼는지 표 아래에 적는다', () => {
+test('그 시점 덤프로 바꿔 썼으면 어느 날짜 대신 무엇을 썼는지 표 아래에 적는다', () => {
   const md = buildReport({
     code: { ...SAME_ENV, items: FILES },
     schema: schemaPart(TABLES, {
-      left: { env: '운영', date: '2026-07-03' },
+      left: { env: '운영', date: '2026-06-28' },
       right: { env: '운영', date: '2026-08-01' },
       wanted: { left: '2026-07-01', right: '2026-08-01' },
     }),
   })
-  assert.ok(md.includes('※ 스키마는 같은 날짜의 덤프가 없어 가장 가까운 덤프로 비교했습니다 (2026-07-01 대신 2026-07-03).'))
+  assert.ok(md.includes('※ 스키마는 같은 날짜의 덤프가 없어 그 시점 덤프(그날 또는 그 앞의 가장 최근)로 비교했습니다 (2026-07-01 대신 2026-06-28).'))
   // 표가 끝난 뒤에 붙어야 표가 끊기지 않는다
   const lines = md.split('\n')
   const note = lines.findIndex((l) => l.startsWith('※'))
@@ -301,8 +301,8 @@ test('두 날짜가 같은 덤프로 맞춰졌으면 0건이 아니라 — 로 �
     }),
   })
   assert.deepEqual(rowsOf(md)[1], ['운영', '스키마', '—', '2026-08-01'])
-  assert.ok(md.includes('※ 스키마는 두 날짜 사이에 덤프가 없어 비교하지 않았습니다 (가장 가까운 덤프가 둘 다 2026-08-01).'))
-  assert.ok(!md.includes('대신'), '"가장 가까운 것을 썼다" 는 말은 덧붙이지 않는다')
+  assert.ok(md.includes('※ 스키마는 두 날짜 사이에 덤프가 없어 비교하지 않았습니다 (그 시점 덤프가 둘 다 2026-08-01).'))
+  assert.ok(!md.includes('대신'), '"그 시점 덤프를 썼다" 는 말은 덧붙이지 않는다')
   assert.ok(!md.includes('## 스키마'))
 })
 

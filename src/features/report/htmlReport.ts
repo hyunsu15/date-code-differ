@@ -101,7 +101,7 @@ function codeCell(part: EnvPart<ComparedFile>): SummaryCell {
 
 /**
  * 스키마 덤프 날짜가 기간과 어긋났을 때의 설명. 덤프는 소스 날짜 폴더와 같은 규칙(그날 또는 바로 앞)으로
- * 고른다(`envReport.ts`) — md 보고서의 "가장 가까운 덤프" 와 말이 다르다.
+ * 고른다(`envReport.ts`) — md 보고서 · 스키마 탭의 `matchSchemaDate` 와 같은 규칙이다.
  * 같은 덤프로 맞춰졌으면 건수 대신 `—` — 기간 안에 덤프가 없어 견주지 못한 것이지 0건이 아니다.
  */
 const sameDumpText = (dump: string): string =>

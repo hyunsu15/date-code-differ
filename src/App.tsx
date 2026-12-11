@@ -1027,7 +1027,7 @@ export default function App() {
 
   /**
    * 스키마 탭에서 받는 **스키마 보고서**는 화면 그대로 — 지금 보고 있는 덤프 날짜를 쓴다.
-   * 그 밖(코드 탭에서 고른 스키마 보고서 · 통합)은 소스 날짜에 가장 가까운 덤프로 맞춘다.
+   * 그 밖(코드 탭에서 고른 스키마 보고서 · 통합)은 소스 날짜 시점의 덤프로 맞춘다 (`matchSchemaDate`).
    */
   const pinnedSchema =
     mode === 'schema' && schemaSelection.left && schemaSelection.right ? schemaSelection : undefined
@@ -1048,7 +1048,7 @@ export default function App() {
         reason: schemaConfigured ? codeWait : noSchema,
         hint: pinnedSchema
           ? '지금 보고 있는 스키마 날짜 그대로'
-          : '소스 날짜에 가장 가까운 스키마 덤프로',
+          : '소스 날짜 시점의 스키마 덤프로 (그날 또는 그 앞의 가장 최근)',
       },
       all: {
         ok: schemaConfigured && codeReady,
@@ -1217,7 +1217,7 @@ export default function App() {
   /**
    * 스키마 탭이 소스와 다른 날짜를 보고 있으면 알린다.
    * 고르는 칸은 하나인데 탭마다 목록이 달라(`schemaSelection` 주석), 탭만 옮겼는데 날짜가 바뀐 것처럼
-   * 보인다. 소스 날짜에 맞는 덤프가 없으면 가장 가까운 것을 쓴다 (`matchSchemaDate`).
+   * 보인다. 소스 날짜에 맞는 덤프가 없으면 그 앞의 가장 최근 것을 쓴다 (`matchSchemaDate`).
    */
   const schemaDateNote =
     mode === 'schema' &&
