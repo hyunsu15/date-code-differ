@@ -23,6 +23,7 @@ const file = (path: string, over: Partial<ComparedFile> = {}): ComparedFile => (
   excluded: false,
   excludedBy: null,
   functions: [],
+  declarations: [],
   ...over,
 })
 

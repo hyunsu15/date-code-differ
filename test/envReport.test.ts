@@ -56,7 +56,7 @@ const STATS = {
 
 const file = (path: string, status: FileStatus): ComparedFile => ({
   path, name: path, packageName: '', status, stats: STATS, leftSize: 1, rightSize: 1,
-  excluded: false, excludedBy: null, functions: [],
+  excluded: false, excludedBy: null, functions: [], declarations: [],
 })
 
 const snap = (id: string) => ({ id, sortKey: snapshotSortKey(id), fileCount: 1, packageCount: 1 })

@@ -53,6 +53,7 @@ const file = (path: string, status: FileStatus, stats: Partial<DiffStats> = {}):
   excluded: false,
   excludedBy: null,
   functions: [],
+  declarations: [],
 })
 
 const section = (kind: SchemaKind, counts: Partial<SchemaSection> = {}): SchemaSection => ({

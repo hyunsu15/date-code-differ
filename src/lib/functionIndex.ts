@@ -22,12 +22,12 @@ export interface FunctionDef {
   endLine: number
 }
 
-type Language = 'c' | 'plsql'
+export type Language = 'c' | 'plsql'
 
 const C_EXTENSIONS = new Set(['pc', 'pch', 'h', 'c', 'cc', 'cpp', 'hpp'])
 const PLSQL_EXTENSIONS = new Set(['pkb', 'pks', 'pkg', 'sql', 'prc', 'fnc'])
 
-function languageOf(path: string): Language | null {
+export function languageOf(path: string): Language | null {
   const ext = extensionOf(path)
   if (C_EXTENSIONS.has(ext)) return 'c'
   if (PLSQL_EXTENSIONS.has(ext)) return 'plsql'
@@ -42,7 +42,7 @@ export function extractFunctions(path: string, text: string): FunctionDef[] {
   return firstByName(defs, lang)
 }
 
-function nameKey(name: string, lang: Language): string {
+export function nameKey(name: string, lang: Language): string {
   // PL/SQL 은 대소문자를 가리지 않는다
   return lang === 'plsql' ? name.toUpperCase() : name
 }
@@ -157,11 +157,16 @@ export function maskPlsql(text: string): string {
   return maskWith(text, plsqlMaskedEnd)
 }
 
+/** 주석 · 문자열만 지우고 `#` 전처리 줄은 남긴다 — `#define` 을 읽을 때 (`declarationIndex.ts`) */
+export function maskCKeepDirectives(text: string): string {
+  return maskWith(text, (t, i) => (t[i] === '#' && isLineStart(t, i) ? -1 : cMaskedEnd(t, i)))
+}
+
 /* ------------------------------------------------------------------ */
 /* 줄 번호                                                              */
 /* ------------------------------------------------------------------ */
 
-function lineStarts(text: string): number[] {
+export function lineStarts(text: string): number[] {
   const starts = [0]
   for (let i = 0; i < text.length; i++) {
     if (text[i] === '\n') starts.push(i + 1)
@@ -170,7 +175,7 @@ function lineStarts(text: string): number[] {
 }
 
 /** 글자 위치 → 줄 번호 (1-based) */
-function lineOf(starts: number[], index: number): number {
+export function lineOf(starts: number[], index: number): number {
   let lo = 0
   let hi = starts.length - 1
   while (lo < hi) {
@@ -186,7 +191,7 @@ function lineOf(starts: number[], index: number): number {
 /* ------------------------------------------------------------------ */
 
 /** 이름 자리에 와도 함수가 아닌 것 */
-const C_NOT_FUNCTION = new Set([
+export const C_NOT_FUNCTION = new Set([
   'if', 'for', 'while', 'switch', 'return', 'sizeof', 'do', 'else', 'case',
   '__attribute__', '__declspec', 'defined',
 ])
@@ -232,7 +237,7 @@ function knrCloseParen(text: string, semicolon: number): number {
 }
 
 /** 깊이 0 의 `{` 가 함수 본문을 여는 것이면 그 이름과 이름 위치 */
-function cHeaderBefore(text: string, brace: number): { name: string; index: number } | null {
+export function cHeaderBefore(text: string, brace: number): { name: string; index: number } | null {
   let close = prevNonSpace(text, brace - 1)
   if (text[close] === ';') close = knrCloseParen(text, close)
   if (close < 0 || text[close] !== ')') return null
@@ -276,13 +281,13 @@ function findCFunctions(masked: string): FunctionDef[] {
 /* ------------------------------------------------------------------ */
 
 const PLSQL_NAME = String.raw`(?:"[^"\n]+"|[A-Za-z_][\w$#]*)`
-const PLSQL_HEADER = new RegExp(
+export const PLSQL_HEADER = new RegExp(
   String.raw`\b(?:FUNCTION|PROCEDURE)\s+(${PLSQL_NAME}(?:\s*\.\s*${PLSQL_NAME})?)`,
   'gi'
 )
 
 /** 이름 뒤에서 `IS` / `AS` 를 만나면 true, `;` 나 바깥 `)` 를 먼저 만나면 false */
-function plsqlIsDefinition(text: string, from: number): boolean {
+export function plsqlIsDefinition(text: string, from: number): boolean {
   let depth = 0
   let i = from
   while (i < text.length) {

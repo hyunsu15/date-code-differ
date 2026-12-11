@@ -238,6 +238,28 @@ export interface ComparedFile {
    * 파일 목록 검색이 경로와 함께 이 이름도 찾는다. 선언(`;` 로 끝나는 원형)은 들어 있지 않다.
    */
   functions: ComparedFunction[]
+  /**
+   * 함수 정의 **밖**에서 바뀐 것 — `#define` 매크로 · 함수 선언(원형) · `typedef`/`struct` 타입 (`lib/declarationIndex.ts`).
+   * 헤더(`.h`)와 PL/SQL 스펙(`.pks`)은 정의가 없어 `functions` 로는 무엇이 바뀌었는지 말할 수 없다.
+   * **바뀐 것만** 싣는다(동일은 뺀다) — 검색이 아니라 보고서가 쓴다.
+   */
+  declarations: ComparedDeclaration[]
+}
+
+/** 함수 정의 밖의 이름 있는 것 — 매크로 · 함수 선언 · 타입 */
+export type DeclarationKind = 'macro' | 'prototype' | 'type'
+
+export const DECLARATION_LABEL: Record<DeclarationKind, string> = {
+  macro: '매크로',
+  prototype: '함수 선언',
+  type: '타입',
+}
+
+/** 선언 하나의 좌우 판정 — 말은 파일 · 함수와 같다(추가 · 삭제 · 변경). 동일은 싣지 않는다 */
+export interface ComparedDeclaration {
+  kind: DeclarationKind
+  name: string
+  status: Exclude<FileStatus, 'same'>
 }
 
 /**

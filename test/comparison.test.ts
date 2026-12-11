@@ -130,6 +130,22 @@ test('파일마다 정의된 함수를 싣는다 — 함수 판정은 그 함수
   assert.ok(find(res.files, 'stl/stl_daily.pc').functions.every((f) => f.status === 'added'))
 })
 
+test('함수가 없는 헤더 · 스펙도 바뀐 매크로 · 타입 · 함수 선언을 싣는다 — 바뀐 것만', async () => {
+  const early = await compareSnapshots(cfg, at('2026-06-01'), at('2026-07-01'), DEFAULT_OPTIONS)
+  assert.deepEqual(find(early.files, 'ord/ord_common.h').declarations, [
+    { kind: 'macro', name: 'ERR_QTY_UNIT', status: 'added' },
+    { kind: 'macro', name: 'ORD_QTY_UNIT', status: 'added' },
+    { kind: 'type', name: 'ORD_AMEND_REQ', status: 'added' },
+  ])
+
+  const late = await compareSnapshots(cfg, at('2026-08-15'), at('2026-09-01'), DEFAULT_OPTIONS)
+  assert.deepEqual(find(late.files, 'pay/pay_pg.pks').declarations, [
+    { kind: 'prototype', name: 'get_day_total', status: 'added' },
+  ])
+  // 동일한 파일에는 없다
+  assert.ok(late.files.filter((f) => f.status === 'same').every((f) => f.declarations.length === 0))
+})
+
 test('한쪽에만 있는 파일도 통계를 채운다 — 전체 합계가 실제 변경량을 반영해야 한다', async () => {
   const res = await compareSnapshots(cfg, at('2026-07-01'), at('2026-08-01'), DEFAULT_OPTIONS)
 

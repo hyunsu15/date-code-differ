@@ -1,4 +1,5 @@
 import { buildFileDiff } from '../src/lib/diffEngine.ts'
+import { compareDeclarations } from '../src/lib/declarationIndex.ts'
 import { compareFunctions } from '../src/lib/functionIndex.ts'
 import { DEFAULT_OPTIONS } from '../src/lib/normalize.ts'
 import { NO_EXCLUDE, type ExcludeState } from './excludeRules.ts'
@@ -270,6 +271,8 @@ function compareOne(
   const { stats, rows } = buildFileDiff(leftText ?? '', rightText ?? '', options)
   // 함수명 검색용 — 본문은 여기서만 손에 있으므로 이 자리에서 뽑는다 (파일을 더 읽지 않는다)
   const functions = compareFunctions(relPath, leftText, rightText, rows)
+  // 보고서용 — 함수 밖(매크로 · 선언 · 타입)에서 바뀐 것. 헤더는 이것 없이는 무엇이 바뀌었는지 말할 수 없다
+  const declarations = compareDeclarations(relPath, leftText, rightText)
 
   const status: FileStatus = !left
     ? 'added'
@@ -279,7 +282,7 @@ function compareOne(
         ? 'same'
         : 'modified'
 
-  return { ...base, status, stats, functions }
+  return { ...base, status, stats, functions, declarations }
 }
 
 /**
