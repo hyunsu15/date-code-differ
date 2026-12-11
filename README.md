@@ -593,6 +593,7 @@ DB 는 PC 에서만 붙고 서버는 DB 에 못 붙는 환경이라, 조회는 P
 ```bash
 shl\install-oracle-client.cmd       # 한 번만 — Instant Client 19(sqlplus)를 shl/oracle/ 에 푼다
 shl\schema-dump.cmd prod            # 오늘 날짜로 조회 → shl/out/ 에 저장 → 서버에 업로드
+shl\schema-dump.cmd prod -3         # 이름만 3일 전 날짜로 (월요일에 뜨면 지난 금요일). -n 이면 n일 전
 shl/schema-dump.sh prod             # Git Bash · 리눅스에서는 .sh 를 바로
 ```
 
@@ -607,6 +608,8 @@ shl/schema-dump.sh prod             # Git Bash · 리눅스에서는 .sh 를 바
 | `.gitattributes` | `.sh` 는 LF, `.cmd` 는 CRLF 로 고정 — `core.autocrlf=true` 인 PC 에서 받아도 bash 가 깨지지 않는다 |
 
 - **비밀번호는 저장하지 않는다.** 실행할 때마다 묻고, sqlplus 에는 표준입력으로 넘겨 프로세스 목록에도 안 보인다.
+- **날짜는 파일 이름일 뿐이다.** `-n` · `YYYY-MM-DD` 를 줘도 조회는 지금 DB 상태다 — 지난날 스키마를 되살리지 않는다.
+  `-n` 은 달력 기준(영업일 아님)이다.
 - **덮어쓰지 않는다.** 같은 이름이 서버에 있으면 멈춘다 — 다시 뜨려면 `--force`.
 - 임시 이름으로 다 받은 뒤 이름을 바꾸므로, 업로드가 끊겨도 화면이 반쪽 파일을 읽지 않는다.
 - DB 오류(`ORA-` · `SP2-`)나 테이블 0개면 아무것도 올리지 않는다. sqlplus 는 `WHENEVER` 를 접속 뒤에 걸면
