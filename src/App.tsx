@@ -774,6 +774,10 @@ export default function App() {
    * `이전` 을 최신 쪽으로 옮겨 `이후` 가 더 이상 최신이 아니게 되면
    * normalizeSelection 이 `이후` 를 한 칸 더 최신으로 끌어올린다.
    */
+  /** 올리면 스키마 날짜 목록을 다시 읽는다 — 개발 서버에서 변경 없는 덤프를 지운 뒤 */
+  const [schemaListVersion, setSchemaListVersion] = useState(0)
+  const reloadSchemaList = useCallback(() => setSchemaListVersion((v) => v + 1), [])
+
   /**
    * 스키마 날짜 목록을 읽는다. 스키마 탭을 열었을 때만 — 코드만 보는 사람에게
    * 접속을 하나 더 붙일 이유가 없다.
@@ -800,7 +804,7 @@ export default function App() {
     return () => {
       alive = false
     }
-  }, [mode, schemaConfigured, base, leftEnvPath, rightEnvPath])
+  }, [mode, schemaConfigured, base, leftEnvPath, rightEnvPath, schemaListVersion])
 
   /**
    * 스키마 덤프 날짜마다 바로 앞 덤프 대비 **테이블** 변경 수 — 스키마 탭 날짜 목록의 "테이블 N개 바뀜".
@@ -1751,6 +1755,7 @@ export default function App() {
           onToggleSidebar={() => setShowSidebar((v) => !v)}
           myExclude={mySchemaExclude}
           onChangeMyExclude={setMySchemaExclude}
+          onPruned={reloadSchemaList}
         />
       )}
     </div>

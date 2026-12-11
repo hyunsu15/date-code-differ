@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchSchemaComparison } from '../../api/client.ts'
 import SchemaBand from './SchemaBand.tsx'
+import SchemaPrune from './SchemaPrune.tsx'
 import SchemaTable from './SchemaTable.tsx'
 import TableList from './TableList.tsx'
 import AllSameNotice from '../files/AllSameNotice.tsx'
@@ -55,6 +56,8 @@ interface SchemaPaneProps {
   /** 글자 크기는 코드 화면과 나눠 쓴다 (`features/settings/FontSize.tsx`) */
   codeFontSize: number
   onChangeFontSize: (next: number) => void
+  /** 변경 없는 덤프를 지운 뒤 — 날짜 목록을 다시 읽게 한다 (개발 서버에서만 불린다) */
+  onPruned: () => void
 }
 
 /**
@@ -86,9 +89,16 @@ export default function SchemaPane({
   onChangeMyExclude,
   codeFontSize,
   onChangeFontSize,
+  onPruned,
 }: SchemaPaneProps) {
   const leftEnv = envPath(leftEnvId)
   const rightEnv = envPath(rightEnvId)
+  /** 덤프 정리가 볼 환경 — 지금 견주는 환경들. 같은 환경끼리면 하나 */
+  const pruneEnvs = useMemo(
+    () =>
+      [...new Set([leftEnvId, rightEnvId])].map((id) => ({ path: envPath(id), label: envById(id).label })),
+    [leftEnvId, rightEnvId]
+  )
   /**
    * 색 · 말 범례 — `추가` 가 무엇을 뜻하는지 실제 이름으로 푼다 (`schemaWording.changeLegend`).
    * 줄 색과 말이 늘 왼쪽 → 오른쪽으로 읽히므로, 그 왼쪽·오른쪽이 누구인지만 알려 주면 된다.
@@ -419,6 +429,9 @@ export default function SchemaPane({
         )}
 
         <div style={{ flex: 1 }} />
+
+        {/* 덤프 파일을 지우는 버튼이라 개발 서버에서만 — 배포 빌드에서는 코드째 빠진다 */}
+        {import.meta.env.DEV && <SchemaPrune source={source} envs={pruneEnvs} onPruned={onPruned} />}
 
         <button type="button" className="btn sm" onClick={onToggleSidebar}>
           {showSidebar ? '◧ 목록 숨기기' : '▣ 목록 보기'}

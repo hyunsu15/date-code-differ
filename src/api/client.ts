@@ -6,6 +6,8 @@ import type {
   FileContentResponse,
   SchemaChangesResponse,
   SchemaComparisonResponse,
+  SchemaDuplicatesDeleteResponse,
+  SchemaDuplicatesResponse,
   SchemaSnapshotListResponse,
   SnapshotChangesResponse,
   SnapshotListResponse,
@@ -13,7 +15,7 @@ import type {
 } from '../types.ts'
 
 /**
- * 개발 서버의 읽기 전용 API 클라이언트.
+ * 개발 서버의 API 클라이언트. 읽기 전용이고, 개발 서버에만 있는 덤프 정리(`deleteSchemaDuplicates`)만 예외다.
  * 비교 대상 위치(로컬/SSH)는 서버가 들고 있지 않으므로 **요청마다 함께 보낸다.**
  */
 
@@ -32,11 +34,19 @@ export class ApiRequestError extends Error {
   }
 }
 
-async function getJson<T>(path: string, params: Record<string, string>): Promise<T> {
+/** 배열 값은 같은 이름으로 여러 번 붙인다 (`date=a&date=b`) */
+async function getJson<T>(
+  path: string,
+  params: Record<string, string | readonly string[]>,
+  method: 'GET' | 'DELETE' = 'GET'
+): Promise<T> {
   const url = new URL(`${API_BASE}${path}`, window.location.origin)
-  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v)
+  for (const [k, v] of Object.entries(params)) {
+    if (typeof v === 'string') url.searchParams.set(k, v)
+    else for (const one of v) url.searchParams.append(k, one)
+  }
 
-  const res = await fetch(url, { headers: { Accept: 'application/json' } })
+  const res = await fetch(url, { method, headers: { Accept: 'application/json' } })
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as ApiError | null
     throw new ApiRequestError(res.status, body ?? { code: 'UNKNOWN', message: res.statusText })
@@ -132,6 +142,30 @@ export function fetchSchemaChanges(
     leftEnv,
     rightEnv,
   })
+}
+
+/**
+ * 한 환경에서 바로 앞 덤프와 테이블이 같아 지워도 되는 덤프 날짜 — **개발 서버에만 있다** (미리보기).
+ * 서버가 읽어 둔 덤프를 버리고 지금 파일로 센다.
+ */
+export function fetchSchemaDuplicates(source: SourceConfig, env: string): Promise<SchemaDuplicatesResponse> {
+  return getJson<SchemaDuplicatesResponse>('/schemas/duplicates', { ...sourceParams(source), env })
+}
+
+/**
+ * 미리보기에서 본 날짜의 덤프를 지운다 — **개발 서버에만 있다.** 서버가 다시 세어 지금도 지워도 되는 것만
+ * 지우므로, 돌아온 `deleted` 가 보낸 것보다 적을 수 있다.
+ */
+export function deleteSchemaDuplicates(
+  source: SourceConfig,
+  env: string,
+  dates: readonly string[]
+): Promise<SchemaDuplicatesDeleteResponse> {
+  return getJson<SchemaDuplicatesDeleteResponse>(
+    '/schemas/duplicates',
+    { ...sourceParams(source), env, date: dates },
+    'DELETE'
+  )
 }
 
 /** 좌우 스키마 대조 — 테이블별 컬럼·제약·인덱스 차이 */
