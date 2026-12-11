@@ -197,11 +197,11 @@ function fileDetail(file: ComparedFile): string {
 }
 
 /**
- * 상세 표의 칸 너비 — 같은 종류(소스끼리 · 스키마끼리)는 빈 표도 줄이 맞는다.
- * 테이블명은 길어야 25자 남짓이라 좁게 두고 남는 폭을 내용에 준다. 소스명은 경로라 더 넓다.
+ * 상세 표 네 개의 칸 너비 — 빈 표도 줄이 맞는다.
+ * 소스명 · 테이블명은 25자 남짓이 한 줄에 들어가는 폭으로 좁게 두고 남는 폭을 내용에 준다.
+ * 더 긴 경로는 칸 안에서 줄을 바꾼다(`word-break`).
  */
-const detailCols = (name: 'c-src' | 'c-table'): string =>
-  `<colgroup><col class="${name}"><col><col class="c-note"></colgroup>`
+const DETAIL_COLS = '<colgroup><col class="c-name"><col><col class="c-note"></colgroup>'
 
 /** 비고는 비워 둔다 — 받은 사람이 인쇄본에 손으로 적는 칸이다 */
 const NOTE_CELL = '<td class="note"></td>'
@@ -214,7 +214,7 @@ function codeSection(no: string, env: EnvReport): string {
   const when = part.ok ? ` <small>${esc(period(part.left, part.right))}</small>` : ''
   const head = `<h3>${no} 소스 변경 — ${esc(envName(env.env))}${when}</h3>`
   const table = (body: string): string =>
-    `<table class="detail">${detailCols('c-src')}<thead><tr><th>소스명</th><th>내용</th><th>비고</th></tr></thead><tbody>${body}</tbody></table>`
+    `<table class="detail">${DETAIL_COLS}<thead><tr><th>소스명</th><th>내용</th><th>비고</th></tr></thead><tbody>${body}</tbody></table>`
 
   if (!part.ok) return `${head}\n${table(emptyRow(3, `비교하지 못했습니다 — ${part.reason}`))}`
   const files = changed(part.items).sort(
@@ -250,7 +250,7 @@ function schemaSection(no: string, env: EnvReport, part: EnvSchemaPart | null): 
   const when = part?.ok && !part.sameDump ? ` <small>${esc(period(part.left, part.right))}</small>` : ''
   const head = `<h3>${no} 스키마 변경 — ${esc(envName(env.env))}${when}</h3>`
   const table = (body: string): string =>
-    `<table class="detail">${detailCols('c-table')}<thead><tr><th>테이블명</th><th>내용</th><th>비고</th></tr></thead><tbody>${body}</tbody></table>`
+    `<table class="detail">${DETAIL_COLS}<thead><tr><th>테이블명</th><th>내용</th><th>비고</th></tr></thead><tbody>${body}</tbody></table>`
 
   // 설정이 없어 0건 — 사유는 요약표 각주가 말한다. 상세는 다른 빈 절과 같은 말로
   if (!part) return `${head}\n${table(emptyRow(3, NO_CHANGE))}`
@@ -313,8 +313,7 @@ tbody th { background: #fafafa; width: 120px; }
 .summary td.na { font-size: 22px; color: #8e8e93; }
 .mark { margin-left: 2px; font-size: 11px; font-weight: 600; color: #c62828; }
 .detail { table-layout: fixed; }
-.detail col.c-src { width: 32%; }
-.detail col.c-table { width: 230px; }
+.detail col.c-name { width: 230px; }
 .detail col.c-note { width: 160px; }
 .detail td.name { font-family: Consolas, "D2Coding", monospace; word-break: break-all; }
 .state { font-weight: 600; }

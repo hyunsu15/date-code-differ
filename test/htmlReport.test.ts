@@ -294,10 +294,9 @@ test('함수와 선언이 함께 바뀐 파일은 함수가 먼저', () => {
   assert.equal(tables(buildHtmlReport(input([env])))[1][1][1], '함수 변경: run\n매크로 변경: MAX')
 })
 
-test('테이블명 칸은 좁게(이름 25자 남짓), 소스명 칸은 경로라 넓게', () => {
+test('소스명 · 테이블명 칸은 같은 폭(25자 남짓)으로 좁게', () => {
   const html = buildHtmlReport(input([TEST]))
-  assert.match(html, /<th>소스명<\/th>/)
-  assert.match(html, /<col class="c-src">[\s\S]*?<th>소스명/)
-  assert.match(html, /<col class="c-table">[\s\S]*?<th>테이블명/)
-  assert.match(html, /\.detail col\.c-table \{ width: 230px; \}/)
+  assert.match(html, /<col class="c-name">[\s\S]*?<th>소스명/)
+  assert.match(html, /<col class="c-name">[\s\S]*?<th>테이블명/)
+  assert.match(html, /\.detail col\.c-name \{ width: 230px; \}/)
 })
