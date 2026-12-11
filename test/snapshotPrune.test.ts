@@ -173,16 +173,12 @@ test('다른 실행이 잠가 두면 건너뛰고(3), 죽은 실행의 잠금은
   assert.ok(!existsSync(lock), '끝나면 잠금을 푼다')
 })
 
-// ── pm2 등록 · 매일 반복 ──────────────────────────────────────────────
-// pm2 · date · sleep 은 외부 경계라 가짜로 바꾼다. Git Bash 는 시작하면서 /usr/bin 을 PATH 앞에 붙이므로
+// ── 백그라운드 · 매일 반복 ────────────────────────────────────────────
+// date · sleep 은 외부 경계라 가짜로 바꾼다. Git Bash 는 시작하면서 /usr/bin 을 PATH 앞에 붙이므로
 // bash 안에서 다시 앞에 붙인다 (deploy.test.ts 와 같은 방법).
 const PREPEND_STUB =
   'export PATH="$(cygpath -u "$STUB_DIR" 2>/dev/null || printf %s "$STUB_DIR"):$PATH"; exec bash "$0" "$@"'
 
-// 부를 때마다 인자를 한 줄로 남긴다
-const PM2_STUB = `#!/usr/bin/env bash
-printf '%s\\n' "$*" >> "$STUB_DIR/pm2.calls"
-`
 // 시각만 06:59:00 으로 고정하고 나머지 형식은 진짜 date 에 넘긴다
 const DATE_STUB = `#!/usr/bin/env bash
 if [ "$1" = '+%H %M %S' ]; then echo '06 59 00'; exit; fi
@@ -197,7 +193,6 @@ printf '%s\\n' "$1" >> "$STUB_DIR/sleep.calls"
 function makeStubs(fx: Fixture): string {
   const stub = path.join(path.dirname(fx.app), 'stub')
   mkdirSync(stub)
-  writeFileSync(path.join(stub, 'pm2'), PM2_STUB, { mode: 0o755 })
   writeFileSync(path.join(stub, 'date'), DATE_STUB, { mode: 0o755 })
   writeFileSync(path.join(stub, 'sleep'), SLEEP_STUB, { mode: 0o755 })
   return stub
@@ -212,28 +207,59 @@ function runWithStubs(fx: Fixture, stub: string, args: string[]) {
 
 const lines = (file: string): string[] => (existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n') : [])
 
-test('옵션 없이 부르면 묶지 않고 pm2 에 --loop 로 올린 뒤 save 한다', { skip: !hasBash }, () => {
+const pidFile = (fx: Fixture): string => path.join(fx.app, '.snapshot-prune', 'loop.pid')
+
+/** bash 의 pid 로 살아 있는지 본다 — Git Bash 의 pid 는 윈도우 pid 와 달라 node 로는 못 본다 */
+const alive = (pid: string): boolean => spawnSync(bash, ['-c', `kill -0 ${pid}`]).status === 0
+
+test('옵션 없이 부르면 지금 묶지 않고 백그라운드로 띄운 뒤 바로 돌아온다 — --status · --stop', { skip: !hasBash }, () => {
   const fx = makeFixture()
-  const stub = makeStubs(fx)
   for (const d of ['2026-06-01', '2026-07-01', '2026-08-01']) snapshot(fx, `prod/${d}`, { 'a.pc': 'same' })
 
-  const result = runWithStubs(fx, stub, [posix(fx.root), 'prod'])
-  assert.equal(result.status, 0, result.stderr)
+  const started = run(fx, [posix(fx.root), 'prod'])
+  try {
+    assert.equal(started.status, 0, started.stderr)
+    assert.match(started.stdout, /백그라운드에서 돕니다 \(pid \d+\)/)
+    const pid = readFileSync(pidFile(fx), 'utf8').trim()
+    assert.ok(alive(pid), '돌아온 뒤에도 떠 있다')
+    assert.ok(!linked(file(fx, 'prod/2026-06-01/a.pc'), file(fx, 'prod/2026-07-01/a.pc')), '07:00 까지는 묶지 않는다')
+    assert.match(readFileSync(path.join(fx.app, '.snapshot-prune', 'prune.log'), 'utf8'), /매일 07:00 에 돕니다/)
 
-  const calls = lines(path.join(stub, 'pm2.calls'))
-  assert.equal(calls[0], 'delete snapshot-prune', '같은 이름이 있으면 바꿔 올린다')
-  assert.match(calls[1], /^start \S+date-code-diff-snapshot-prune\.sh --name snapshot-prune --interpreter bash --time -- --loop \S+\/rel prod$/)
-  assert.equal(calls[2], 'save')
-  assert.ok(!linked(file(fx, 'prod/2026-06-01/a.pc'), file(fx, 'prod/2026-07-01/a.pc')), '등록만 하고 지금 돌지는 않는다')
+    const status = run(fx, ['--status'])
+    assert.equal(status.status, 0, status.stderr)
+    assert.match(status.stdout, new RegExp(`돌고 있습니다 \\(pid ${pid}\\)`))
+
+    const stopped = run(fx, ['--stop'])
+    assert.equal(stopped.status, 0, stopped.stderr)
+    assert.ok(!alive(pid), '멈춘다')
+    assert.ok(!existsSync(pidFile(fx)))
+    assert.equal(run(fx, ['--status']).status, 1)
+  } finally {
+    run(fx, ['--stop'])
+  }
 })
 
-test('pm2 가 없으면 등록하지 않고 종료 코드 1', { skip: !hasBash }, () => {
+test('다시 부르면 떠 있던 것을 멈추고 새로 띄운다', { skip: !hasBash }, () => {
   const fx = makeFixture()
-  const result = spawnSync(bash, ['-c', 'export PATH=/usr/bin:/bin; exec bash "$0" "$@"', posix(path.join(fx.app, SCRIPT)), posix(fx.root)], {
-    encoding: 'utf8',
-  })
-  assert.equal(result.status, 1)
-  assert.match(result.stderr, /pm2 가 없습니다/)
+  try {
+    assert.equal(run(fx, [posix(fx.root)]).status, 0)
+    const first = readFileSync(pidFile(fx), 'utf8').trim()
+    assert.equal(run(fx, [posix(fx.root)]).status, 0)
+    const second = readFileSync(pidFile(fx), 'utf8').trim()
+    assert.notEqual(first, second)
+    assert.ok(!alive(first), '앞의 것은 멈춘다 — 둘이 같이 돌지 않는다')
+    assert.ok(alive(second))
+  } finally {
+    run(fx, ['--stop'])
+  }
+})
+
+test('떠 있지 않을 때 --stop 은 그냥 0, --status 는 1', { skip: !hasBash }, () => {
+  const fx = makeFixture()
+  const stopped = run(fx, ['--stop'])
+  assert.equal(stopped.status, 0, stopped.stderr)
+  assert.match(stopped.stdout, /돌고 있지 않습니다/)
+  assert.equal(run(fx, ['--status']).status, 1)
 })
 
 test('--loop 는 07:00 까지 자고 한 번 돈 뒤 다시 잔다', { skip: !hasBash }, () => {

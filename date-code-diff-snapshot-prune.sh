@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # 날짜 스냅샷 용량 줄이기 — 앞 날짜와 내용이 같은 파일을 하드링크로 묶는다.
 #
-# 사용:  date-code-diff-snapshot-prune.sh [--once | --dry-run] <루트> [환경 ...]
-#   bash date-code-diff-snapshot-prune.sh /home/deploy/release prod test             pm2 에 등록 — 이후 매일 07:00 에 돈다
+# 사용:  date-code-diff-snapshot-prune.sh [--once | --dry-run] <루트> [환경 ...]  ·  --stop  ·  --status
+#   bash date-code-diff-snapshot-prune.sh /home/deploy/release prod test             백그라운드로 떠서 매일 07:00 에 돈다
 #   bash date-code-diff-snapshot-prune.sh --once /home/deploy/release prod test      지금 한 번만 돌린다
 #   bash date-code-diff-snapshot-prune.sh --dry-run /home/deploy/release prod test   한 번, 묶을 것만 세고 안 바꾼다
-#   (날짜 폴더가 루트 바로 아래면 환경을 비운다.  멈추기: pm2 delete snapshot-prune  ·  로그: pm2 logs snapshot-prune)
+#   bash date-code-diff-snapshot-prune.sh --stop | --status                          백그라운드 멈추기 · 도는지 보기
+#   (날짜 폴더가 루트 바로 아래면 환경을 비운다.  로그: 스크립트 옆 .snapshot-prune/prune.log)
 #
 # 스냅샷이 있는 서버에서 돈다 (하드링크는 같은 파일시스템 안에서만 걸린다).
-# 옵션 없이 부르면 자기 자신을 pm2 에 snapshot-prune 이름으로 올리고(같은 이름이 있으면 바꿔 올린다) pm2 save 한다.
-# pm2 안에서는 --loop 로 떠서 매일 RUN_HOUR 시까지 자다가 한 번 돌고 다시 잔다 — pm2 cron 에 기대지 않는다.
+# 옵션 없이 부르면 자기 자신을 --loop 로 백그라운드에 띄우고(nohup — 터미널을 닫아도 돈다) 바로 돌아온다.
+# 이미 떠 있으면 그것을 멈추고 새 루트 · 환경으로 다시 띄운다. --loop 는 매일 RUN_HOUR 시까지 자다가 한 번 돌고 다시 잔다.
+# pm2 · cron 같은 바깥 도구를 쓰지 않는다 — 대신 **서버를 다시 켜면 다시 불러야 한다.**
 #
 # 하는 일 — 환경마다 날짜 폴더를 오래된 순으로 놓고, 바로 앞 날짜의 같은 경로 파일과 바이트가 같으면
 # 그 파일을 앞 날짜 파일의 하드링크로 바꾼다. 폴더는 겉보기에 그대로 완전한 스냅샷이고(도구의 find · cksum ·
@@ -19,7 +21,7 @@
 # - 날짜로 읽히지 않는 폴더(trunk 등)는 건너뛴다. 날짜 읽기는 도구와 같다 (src/lib/fileTypes.ts snapshotSortKey).
 # - 끝낸 날짜는 스크립트 옆 .snapshot-prune/done.list 에 적어 다음 실행에서 건너뛴다. 지우면 처음부터 다시 본다.
 # - 겹쳐 돌지 않게 잠근다. 종료 코드(--once · --dry-run): 0 정상 · 1 일부 실패 · 2 인자 오류 · 3 이미 실행 중.
-#   등록은 0 정상 · 1 pm2 없음/실패 · 2 인자 오류.
+#   백그라운드 시작은 0 정상 · 1 띄우지 못함 · 2 인자 오류. --status 는 0 도는 중 · 1 안 도는 중.
 #
 # ⚠ 스냅샷을 만드는 쪽이 이미 있는 날짜 폴더의 파일을 **제자리에서 덮어쓰면** 묶인 다른 날짜도 같이 바뀐다.
 #   날짜 폴더는 한 번 만들면 고치지 않는다 — 다시 뜰 때는 폴더를 지우고 새로 만든다.
@@ -27,20 +29,22 @@ set -uo pipefail
 
 # 매일 몇 시에 돌지 (서버 시간대, 0~23)
 RUN_HOUR=7
-PM2_NAME="snapshot-prune"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"
 STATE_DIR="$SCRIPT_DIR/.snapshot-prune"
 DONE_LIST="$STATE_DIR/done.list"
 LOCK_DIR="$STATE_DIR/lock"
+# 백그라운드 반복의 pid 와 로그
+PID_FILE="$STATE_DIR/loop.pid"
+LOG_FILE="$STATE_DIR/prune.log"
 TMP_SUFFIX=".snapshot-prune-tmp"
 
 log() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"; }
 warn() { log "오류: $*" >&2; }
 
 usage() {
-  sed -n '3,8p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '3,9p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 die_usage() {
@@ -50,14 +54,17 @@ die_usage() {
 }
 
 # ── 인자 ───────────────────────────────────────────────────────────────
-# mode — register: pm2 에 올린다(기본) · once: 지금 한 번 · loop: pm2 안에서 매일 RUN_HOUR 시에
+# mode — start: 백그라운드로 띄운다(기본) · once: 지금 한 번 · loop: 매일 RUN_HOUR 시에(백그라운드가 이것으로 돈다)
+#        stop · status: 백그라운드 멈추기 · 보기 (루트를 받지 않는다)
 dry_run=0
-mode="register"
+mode="start"
 args=()
 for arg in "$@"; do
   case "$arg" in
     --once) mode="once" ;;
     --loop) mode="loop" ;;
+    --stop) mode="stop" ;;
+    --status) mode="status" ;;
     --dry-run) dry_run=1 ;;
     -h | --help) usage; exit 0 ;;
     -*) die_usage "모르는 옵션입니다: $arg" ;;
@@ -66,6 +73,48 @@ for arg in "$@"; do
 done
 # 미리보기는 늘 한 번만 — 매일 미리보기만 하는 배치는 쓸 데가 없다
 [ "$dry_run" -eq 0 ] || mode="once"
+
+# ── 백그라운드 멈추기 · 보기 ───────────────────────────────────────────
+# 떠 있는 반복의 pid. 파일이 없거나 그 프로세스가 죽었으면 빈 문자열
+running_pid() {
+  local pid
+  pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+    printf '%s' "$pid"
+  fi
+}
+
+stop_loop() {
+  local pid
+  pid="$(running_pid)"
+  rm -f "$PID_FILE"
+  if [ -z "$pid" ]; then
+    log "백그라운드에서 돌고 있지 않습니다."
+    return 0
+  fi
+  kill "$pid" 2>/dev/null || true
+  # 자는 중이면 바로, 묶는 중이면 그 파일을 끝내고 멈춘다 — 잠시 기다려 확인한다
+  local i
+  for ((i = 0; i < 50; i++)); do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.1
+  done
+  log "멈췄습니다 (pid $pid)."
+}
+
+case "$mode" in
+  stop) stop_loop; exit 0 ;;
+  status)
+    pid="$(running_pid)"
+    if [ -z "$pid" ]; then
+      log "백그라운드에서 돌고 있지 않습니다."
+      exit 1
+    fi
+    log "돌고 있습니다 (pid $pid) — 매일 $(printf '%02d' "$RUN_HOUR"):00 · 로그: $LOG_FILE"
+    exit 0
+    ;;
+esac
+
 [ "${#args[@]}" -ge 1 ] || die_usage "루트 폴더를 적어 주세요."
 
 root_arg="${args[0]}"
@@ -73,7 +122,7 @@ envs=("${args[@]:1}")
 [ -d "$root_arg" ] || die_usage "루트 폴더가 없습니다: $root_arg"
 ROOT="$(cd "$root_arg" && pwd)"
 
-# pm2 에 그대로 넘길 환경 목록 (적은 그대로, 비어 있을 수 있다)
+# 백그라운드에 그대로 넘길 환경 목록 (적은 그대로, 비어 있을 수 있다)
 env_args=("${args[@]:1}")
 # 환경을 안 적으면 루트 자체가 환경 하나 (빈 문자열) — 빈 배열은 bash 4.3 이하의 set -u 에서 터진다
 [ "${#envs[@]}" -gt 0 ] || envs=("")
@@ -259,7 +308,7 @@ run_once() {
   return "$failed"
 }
 
-# ── 매일 RUN_HOUR 시에 (pm2 안에서) ────────────────────────────────────
+# ── 매일 RUN_HOUR 시에 (백그라운드에서) ────────────────────────────────
 # 다음 RUN_HOUR:00 까지 남은 초. 이미 지났거나 딱 그 시각이면 내일.
 seconds_until_run() {
   local h m s now wait
@@ -270,41 +319,65 @@ seconds_until_run() {
   echo "$wait"
 }
 
+# 자는 sleep 의 pid — 멈출 때 같이 끝낸다 (남겨 두면 하루 가까이 떠 있다)
+sleep_pid=""
+
 # 실패해도 멈추지 않는다 — 오늘 실패한 날짜는 done.list 에 안 남아 내일 다시 본다
 run_loop() {
   local wait
-  log "매일 $(printf '%02d' "$RUN_HOUR"):00 에 돕니다 — $ROOT ${env_args[*]+${env_args[*]}}"
+  mkdir -p "$STATE_DIR"
+  echo $$ > "$PID_FILE"
+  log "매일 $(printf '%02d' "$RUN_HOUR"):00 에 돕니다 (pid $$) — $ROOT ${env_args[*]+${env_args[*]}}"
   while true; do
     wait="$(seconds_until_run)"
     log "다음 실행까지 $((wait / 3600))시간 $((wait % 3600 / 60))분"
-    sleep "$wait"
+    # 뒤에 두고 wait 로 기다린다 — 앞에서 자면 TERM 을 받아도 sleep 이 끝날 때까지 멈추지 않는다
+    sleep "$wait" &
+    sleep_pid=$!
+    wait "$sleep_pid" || true
+    sleep_pid=""
     run_once
   done
 }
 
-# ── pm2 에 올리기 (기본) ───────────────────────────────────────────────
-register_pm2() {
-  if ! command -v pm2 >/dev/null 2>&1; then
-    warn "pm2 가 없습니다 — npm install -g pm2 뒤 다시 부르세요. 지금 한 번만 돌리려면 --once."
+# 반복이 끝날 때 — 자던 sleep 을 끝내고, 내 pid 가 적혀 있으면 지운다
+end_loop() {
+  [ -z "$sleep_pid" ] || kill "$sleep_pid" 2>/dev/null || true
+  [ "$(cat "$PID_FILE" 2>/dev/null)" != "$$" ] || rm -f "$PID_FILE"
+}
+
+# ── 백그라운드로 띄우기 (기본) ─────────────────────────────────────────
+# nohup 으로 --loop 를 띄우고 바로 돌아온다. 터미널을 닫아도 돌고, 출력은 로그 파일에 쌓인다.
+start_background() {
+  local pid
+  mkdir -p "$STATE_DIR" || { warn "상태 폴더를 만들 수 없습니다: $STATE_DIR"; exit 1; }
+  # 이미 떠 있으면 바꿔 띄운다 — 루트 · 환경을 고쳐 다시 부르는 경우
+  [ -z "$(running_pid)" ] || stop_loop
+
+  nohup bash "$SCRIPT_PATH" --loop "$ROOT" ${env_args[@]+"${env_args[@]}"} >> "$LOG_FILE" 2>&1 < /dev/null &
+  pid=$!
+  echo "$pid" > "$PID_FILE"
+  sleep 1
+  if ! kill -0 "$pid" 2>/dev/null; then
+    warn "백그라운드로 띄우지 못했습니다 — 로그를 보세요: $LOG_FILE"
+    tail -n 5 "$LOG_FILE" >&2 2>/dev/null || true
     exit 1
   fi
-  # 같은 이름이 있으면 바꿔 올린다 — 루트 · 환경을 고쳐 다시 부르는 경우
-  pm2 delete "$PM2_NAME" >/dev/null 2>&1 || true
-  if ! pm2 start "$SCRIPT_PATH" --name "$PM2_NAME" --interpreter bash --time \
-    -- --loop "$ROOT" ${env_args[@]+"${env_args[@]}"}; then
-    warn "pm2 에 올리지 못했습니다."
-    exit 1
-  fi
-  pm2 save || warn "pm2 save 에 실패했습니다 — 서버를 다시 켜면 다시 불러야 합니다."
-  log "등록했습니다: $PM2_NAME — 매일 $(printf '%02d' "$RUN_HOUR"):00 에 돕니다."
-  log "로그: pm2 logs $PM2_NAME · 멈추기: pm2 delete $PM2_NAME · 지금 한 번: --once"
+  log "백그라운드에서 돕니다 (pid $pid) — 매일 $(printf '%02d' "$RUN_HOUR"):00."
+  log "로그: tail -f $LOG_FILE · 멈추기: --stop · 지금 한 번: --once"
+  log "서버를 다시 켜면 꺼집니다 — 그때 이 명령을 다시 부르세요."
 }
 
 # ── 실행 ───────────────────────────────────────────────────────────────
 trap release_lock EXIT
 
 case "$mode" in
-  register) register_pm2 ;;
-  loop) run_loop ;;
+  start) start_background ;;
+  loop)
+    # 멈춤(TERM · INT)도 EXIT 를 거치게 한다 — 잠금 · pid 파일 · 자던 sleep 을 치운다
+    trap 'end_loop; release_lock' EXIT
+    trap 'exit 143' TERM INT
+    run_loop
+    ;;
   once) run_once; exit $? ;;
 esac
