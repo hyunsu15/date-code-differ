@@ -86,7 +86,8 @@ const NO_CHANGE = '변경사항 없습니다.'
 
 /**
  * 요약 칸 하나. 못 견줬으면 건수 대신 `—` 와 각주.
- * 건수는 숫자만 크게 — 표를 훑을 때 눈이 숫자에 먼저 가고, 0 은 흐리게 · 바뀐 칸은 바탕색으로 갈린다.
+ * 공식 자리에 내는 표라 **꾸미지 않는다** — 색 · 큰 글자 없이 모든 칸을 같은 글꼴로 가운데에,
+ * 굵은 위아래 선과 옅은 머리 바탕만으로 정돈한다. 각주 표시도 `주1)` 처럼 문서 관례대로.
  */
 interface SummaryCell {
   count: number | null
@@ -127,13 +128,12 @@ function summary(input: HtmlReportInput): string {
   const notes: string[] = []
   const mark = (note: string): string => {
     notes.push(note)
-    return `<sup class="mark">※${notes.length}</sup>`
+    return `<sup class="mark">주${notes.length})</sup>`
   }
   const cellHtml = (cell: SummaryCell, env: string, kind: string): string => {
     const sup = cell.note ? mark(`${envName(env)} ${kind}: ${cell.note}`) : ''
-    if (cell.count === null) return `<td class="num na">—${sup}</td>`
-    const tone = cell.count > 0 ? 'has' : 'zero'
-    return `<td class="num ${tone}"><b>${num(cell.count)}</b><span class="unit">건</span>${sup}</td>`
+    const text = cell.count === null ? '—' : `${num(cell.count)}건`
+    return `<td class="num">${text}${sup}</td>`
   }
 
   const cols = input.envs.map(() => '<col class="env">').join('')
@@ -153,7 +153,7 @@ function summary(input: HtmlReportInput): string {
 
   const noteList =
     notes.length > 0
-      ? `<ul class="notes">${notes.map((n, i) => `<li>※${i + 1} ${esc(n)}</li>`).join('')}</ul>`
+      ? `<ul class="notes">${notes.map((n, i) => `<li>주${i + 1}) ${esc(n)}</li>`).join('')}</ul>`
       : ''
 
   return [
@@ -296,22 +296,20 @@ table { width: 100%; border-collapse: collapse; }
 th, td { border: 1px solid #c7c7cc; padding: 8px 10px; text-align: left; vertical-align: top; }
 thead th { background: #f2f2f7; }
 tbody th { background: #fafafa; width: 120px; }
-.summary { width: auto; border: 2px solid #1d1d1f; }
+.summary { width: auto; table-layout: fixed; border-top: 2px solid #222; border-bottom: 2px solid #222; }
 .summary col.kind { width: 120px; }
-.summary col.env { width: 200px; }
-.summary th, .summary td { text-align: center; vertical-align: middle; }
-.summary thead th { padding: 10px 12px; border-bottom: 2px solid #1d1d1f; }
-.summary .env-name { display: block; font-size: 17px; font-weight: 700; }
-.summary .when { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: #6e6e73; }
-.summary tbody th { font-size: 16px; font-weight: 700; background: #f2f2f7; width: auto; }
-.summary td.num { padding: 14px 12px; font-variant-numeric: tabular-nums; }
-.summary td.num b { font-size: 30px; line-height: 1.1; }
-.summary td.num .unit { margin-left: 3px; font-size: 15px; color: #555; }
-.summary td.has { background: #eaf2ff; }
-.summary td.has b { color: #0a4fae; }
-.summary td.zero b, .summary td.zero .unit { color: #aeaeb2; }
-.summary td.na { font-size: 22px; color: #8e8e93; }
-.mark { margin-left: 2px; font-size: 11px; font-weight: 600; color: #c62828; }
+.summary col.env { width: 190px; }
+.summary th, .summary td { border: 1px solid #b0b0b5; text-align: center; vertical-align: middle; padding: 10px 12px; font-size: 15px; }
+.summary tr > :first-child { border-left: none; }
+.summary tr > :last-child { border-right: none; }
+.summary thead th { background: #eef0f3; font-weight: 700; border-bottom: 1px solid #222; }
+.summary .env-name { display: block; }
+.summary .when { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: #555; }
+.summary tbody th { background: #f7f8fa; font-weight: 700; }
+.summary td.num { font-variant-numeric: tabular-nums; }
+/* 각주 표시는 글자 뒤에 붙이되 자리를 차지하지 않게 — 숫자가 칸 가운데에서 밀리지 않는다 */
+.summary .mark { position: absolute; margin: -2px 0 0 2px; }
+.mark { font-size: 10px; font-weight: 400; color: #333; }
 .detail { table-layout: fixed; }
 .detail col.c-name { width: 230px; }
 .detail col.c-note { width: 160px; }
@@ -324,7 +322,7 @@ tbody th { background: #fafafa; width: 120px; }
 .notes { margin: 8px 0 0; padding-left: 0; list-style: none; }
 .warn { color: #c62828; font-size: 12px; font-weight: 600; }
 @media print {
-  .summary td.has { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .summary th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { padding: 0; max-width: none; }
   thead { display: table-header-group; }
   tr { break-inside: avoid; }

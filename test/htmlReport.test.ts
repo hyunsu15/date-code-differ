@@ -162,7 +162,7 @@ test('스키마를 안 써도(설정 없음) 요약은 0건 / 0건, 왜 0 인지
   const html = buildHtmlReport(input([{ ...TEST, schema: null }, { ...PROD, schema: null }]))
   const [summary] = tables(html)
   assert.deepEqual(summary[2], ['스키마', '0건', '0건'])
-  assert.match(html, /<li>※1 스키마 위치가 설정돼 있지 않아 비교하지 않았습니다\.<\/li>/)
+  assert.match(html, /<li>주1\) 스키마 위치가 설정돼 있지 않아 비교하지 않았습니다\.<\/li>/)
   assert.deepEqual(headings(html), [
     '2-1. 소스 변경 — 테스트',
     '2-2. 소스 변경 — 운영',
@@ -174,11 +174,13 @@ test('스키마를 안 써도(설정 없음) 요약은 0건 / 0건, 왜 0 인지
   assert.deepEqual(tables(html)[4][1], ['변경사항 없습니다.'])
 })
 
-test('요약 숫자 칸 — 바뀐 곳은 강조(has), 0 은 흐리게(zero), 못 견준 곳은 —(na)', () => {
+test('요약표는 꾸미지 않는다 — 모든 칸이 같은 모양, 색 강조 없음, 각주는 주n)', () => {
   const broken: EnvReport = { ...PROD, code: { ok: false, reason: '없음' } }
   const html = buildHtmlReport(input([TEST, broken]))
-  const cells = [...html.matchAll(/<td class="num (\w+)">/g)].map(([, tone]) => tone)
-  assert.deepEqual(cells, ['has', 'na', 'has', 'zero']) // 소스 테스트 · 운영, 스키마 테스트 · 운영
+  const cells = [...html.matchAll(/<td class="([^"]+)">/g)].map(([, c]) => c).slice(0, 4)
+  assert.deepEqual(cells, ['num', 'num', 'num', 'num'])
+  assert.match(html, /—<sup class="mark">주1\)<\/sup>/)
+  assert.match(html, /<li>주1\) 운영 소스: 없음<\/li>/)
 })
 
 test('한 환경을 못 견줬으면 그 칸만 — 와 각주, 상세에도 사유를 적는다 (0건으로 읽히면 안 된다)', () => {
@@ -186,7 +188,7 @@ test('한 환경을 못 견줬으면 그 칸만 — 와 각주, 상세에도 사
   const html = buildHtmlReport(input([TEST, broken]))
   const [summary] = tables(html)
   assert.deepEqual(summary[1], ['소스', '2건', '—'])
-  assert.match(html, /<li>※1 운영 소스: 2026-12-04 이전 날짜가 없습니다<\/li>/)
+  assert.match(html, /<li>주1\) 운영 소스: 2026-12-04 이전 날짜가 없습니다<\/li>/)
   assert.match(html, /비교하지 못했습니다 — 2026-12-04 이전 날짜가 없습니다/)
 })
 
@@ -194,7 +196,7 @@ test('기간 시작 · 끝이 같은 스키마 덤프로 맞춰졌으면 — 로
   const env = { ...TEST, schema: schemaOk([], { left: '2026-11-20', right: '2026-11-20', sameDump: true }) }
   const html = buildHtmlReport(input([env]))
   assert.deepEqual(tables(html)[0][2], ['스키마', '—'])
-  assert.match(html, /<li>※1 테스트 스키마: 기간 안에 새 스키마 덤프가 없어 비교하지 않았습니다 \(시작 · 끝 모두 2026-11-20 덤프\)\.<\/li>/)
+  assert.match(html, /<li>주1\) 테스트 스키마: 기간 안에 새 스키마 덤프가 없어 비교하지 않았습니다 \(시작 · 끝 모두 2026-11-20 덤프\)\.<\/li>/)
   assert.match(html, /class="empty">기간 안에 새 스키마 덤프가 없어/)
 })
 
