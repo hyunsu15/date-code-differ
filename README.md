@@ -727,7 +727,7 @@ GitHub 병합 버튼과 같은 방식 — 가장 많이 받는 통합은 한 번
 ## 폴더 구조
 
 ```
-date-code-diff-snapshot-prune.sh  스냅샷 서버에서 pm2 배치로 — 앞 날짜와 같은 파일을 하드링크로 묶어 용량을 줄인다
+date-code-diff-snapshot-prune.sh  스냅샷 서버에서 매일 도는 배치 — 앞 날짜와 같은 파일을 하드링크로 묶어 용량을 줄인다
 
 change/
   config.ts                 ★ 여기만 고치면 됨 — 위치 프리셋 · 훑기 설정 (커밋 안 됨)
@@ -863,30 +863,35 @@ shl/deploy.sh                 # Git Bash · 리눅스에서는 .sh 를 바로
 날짜 폴더는 겉보기에 그대로 완전한 스냅샷이고 비교 도구도 아무것도 바뀌지 않는다 — 디스크에는 **바뀐 파일만** 새로 쌓인다.
 
 ```bash
-bash date-code-diff-snapshot-prune.sh /home/deploy/release prod test             # 이것만 치면 끝 — pm2 에 올라가 매일 07:00 에 돈다
+bash date-code-diff-snapshot-prune.sh /home/deploy/release prod test             # 이것만 치면 끝 — 백그라운드로 떠서 매일 07:00 에 돈다
 bash date-code-diff-snapshot-prune.sh --dry-run /home/deploy/release prod test   # 먼저 미리보기 — 묶을 수 · 줄어들 용량만 (한 번)
 bash date-code-diff-snapshot-prune.sh --once /home/deploy/release prod test      # 지금 한 번만 적용 (첫 정리 · 수동)
 bash date-code-diff-snapshot-prune.sh /home/deploy/release                       # 날짜 폴더가 루트 바로 아래면 환경을 비운다
+bash date-code-diff-snapshot-prune.sh --status                                    # 백그라운드에서 도는지
+bash date-code-diff-snapshot-prune.sh --stop                                      # 멈추기
 ```
 
 **스냅샷이 있는 서버에 두고 거기서 돌린다** — 하드링크는 같은 파일시스템 안에서만 걸린다.
 인자는 비교 화면과 같다: 루트 = 프리셋의 원격 경로, 환경 = `ENV_FOLDERS` 의 `path`.
 
-### 매일 오전 7시 — 이름만 치면 pm2 에 올라간다
+### 매일 오전 7시 — 이름만 치면 백그라운드로 뜬다
 
-옵션 없이 부르면 스크립트가 **자기 자신을 pm2 에 `snapshot-prune` 으로 올리고 `pm2 save`** 한다. 그 뒤로는 손댈 것이 없다.
+옵션 없이 부르면 스크립트가 **자기 자신을 `nohup … --loop` 로 백그라운드에 띄우고 바로 돌아온다.** 터미널을 닫아도 돈다.
+pm2 · cron · systemd 같은 바깥 도구는 쓰지 않는다 — 순수 셸이다.
 
 ```bash
-pm2 logs snapshot-prune      # 로그 (줄 앞에 시각)
-pm2 delete snapshot-prune    # 멈추기
+tail -f .snapshot-prune/prune.log                      # 로그 (스크립트 옆. 줄 앞에 시각)
+bash date-code-diff-snapshot-prune.sh --status         # 도는지 · pid  (0 도는 중 · 1 안 도는 중)
+bash date-code-diff-snapshot-prune.sh --stop           # 멈추기
 ```
 
-- pm2 안에서는 `--loop` 로 떠 있다가 **07:00 까지 자고 → 한 번 돌고 → 다시 잔다.** pm2 cron 에 기대지 않아 `online` 이 정상이다.
-- 루트 · 환경을 바꾸려면 새 값으로 다시 부르면 된다 — 같은 이름은 지우고 다시 올린다.
-- 등록하는 순간에는 돌지 않는다. 쌓인 날짜가 많으면 첫 정리는 `--once` 로 한 번 돌려 두는 편이 낫다 (오래 걸린다).
+- `--loop` 는 **07:00 까지 자고 → 한 번 돌고 → 다시 잔다.** pid 는 `.snapshot-prune/loop.pid` 에 둔다.
+- 루트 · 환경을 바꾸려면 새 값으로 다시 부르면 된다 — 떠 있던 것은 멈추고 새로 띄운다(둘이 같이 돌지 않는다).
+- 띄우는 순간에는 돌지 않는다. 쌓인 날짜가 많으면 첫 정리는 `--once` 로 한 번 돌려 두는 편이 낫다 (오래 걸린다).
+- `--stop` 은 자는 중이면 바로, 묶는 중이면 그 파일을 끝내고 멈춘다. 잠금 · pid 파일 · 자던 `sleep` 까지 치운다.
 - 시각은 서버 시간대 기준이고, 스크립트 맨 위 `RUN_HOUR` 로 바꾼다. 서버가 꺼져 있어 그 시각을 놓치면 그날은 건너뛰고 다음 날 돈다.
 - 날마다인 이유: 하루치는 새 날짜 폴더 한두 개뿐이라 금방 끝나고, 주기를 늘려도 줄어드는 양은 같다(늦게 줄 뿐).
-- `pm2 save` 만으로는 서버 재부팅 때 pm2 자체가 안 뜰 수 있다 — 처음 한 번 `pm2 startup` 이 안내하는 명령을 실행해 둔다.
+- ⚠ **서버를 다시 켜면 꺼진다.** 바깥 도구 없이 다시 켜질 방법은 없으므로, 재부팅 뒤에는 같은 명령을 다시 부른다(`--status` 로 확인).
 
 ### 무엇을 하고 무엇을 안 하나
 
@@ -901,7 +906,7 @@ pm2 delete snapshot-prune    # 멈추기
 | 겹쳐 돌기 | 잠근다. 다른 실행이 돌고 있으면 건너뛰고, 죽은 실행이 남긴 잠금은 걷어낸다 |
 
 종료 코드(`--once` · `--dry-run`): `0` 정상 · `1` 일부 실패(환경 폴더 없음 · 링크 실패 — 나머지는 한다) · `2` 인자 오류 · `3` 이미 실행 중.
-등록: `0` 정상 · `1` pm2 없음 · 올리기 실패 · `2` 인자 오류. 매일 도는 중에는 실패해도 멈추지 않고 다음 날 다시 본다.
+백그라운드 띄우기: `0` 정상 · `1` 띄우지 못함(로그 끝 5줄을 보여준다) · `2` 인자 오류. 매일 도는 중에는 실패해도 멈추지 않고 다음 날 다시 본다.
 
 > ⚠ **이미 있는 날짜 폴더의 파일을 제자리에서 덮어쓰면 안 된다.** 묶인 파일은 내용이 하나라 다른 날짜도 같이 바뀐다.
 > 스냅샷을 다시 떠야 하면 그 날짜 폴더를 지우고 새로 만든다 (`rm -rf` 후 복사 · `rsync` 기본 동작은 괜찮다).
