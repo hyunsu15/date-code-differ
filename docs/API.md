@@ -270,7 +270,13 @@ GET /api/v1/comparisons?mode=local&root=.%2Fsample-code%2Fprod
       "status": "modified",
       "leftSize": 874,
       "rightSize": 1430,
-      "stats": { "aLines": 43, "bLines": 63, "same": 41, "modified": 2, "added": 20, "removed": 0, "changedLines": 22, "lineSimilarity": 0.6507, "diceSimilarity": 0.7735, "charSimilarity": 0.7423, "changeRatio": 0.3492, "comparedA": 43, "comparedB": 63, "ignored": 0, "charsA": 874, "charsB": 1430, "commonChars": 1710 }
+      "stats": { "aLines": 43, "bLines": 63, "same": 41, "modified": 2, "added": 20, "removed": 0, "changedLines": 22, "lineSimilarity": 0.6507, "diceSimilarity": 0.7735, "charSimilarity": 0.7423, "changeRatio": 0.3492, "comparedA": 43, "comparedB": 63, "ignored": 0, "charsA": 874, "charsB": 1430, "commonChars": 1710 },
+      "functions": [
+        { "name": "log_write", "status": "modified", "leftLine": 20, "rightLine": 24 }
+      ],
+      "declarations": [
+        { "kind": "macro", "name": "LOG_LV_TRACE", "status": "added" }
+      ]
     }
   ],
   "skipped": 0,
@@ -290,6 +296,12 @@ GET /api/v1/comparisons?mode=local&root=.%2Fsample-code%2Fprod
 | `files[].stats` | Object | **항상 채워진다.** 한쪽에만 있는 파일은 빈 파일과 비교한 값 (신규는 전 줄 `added`, 삭제는 전 줄 `removed`) |
 | `files[].excluded` | Boolean | 제외 목록에 걸려 **접어 둔** 파일. 목록에서 빠지지 않는다 |
 | `files[].excludedBy` | String \| null | 걸린 규칙의 원문. `excluded=false` 면 `null` |
+| `files[].functions` | Array | 이 파일에 **정의된** 함수(본문이 있는 것) — 동일 포함. 원형 선언은 없다 |
+| `files[].functions[].status` | String | `added` · `removed` · `modified`(함수 범위 안에 바뀐 줄) · `same` |
+| `files[].functions[].leftLine` `rightLine` | Number \| null | 함수 이름이 있는 줄(1부터). 그쪽에 없으면 `null` |
+| `files[].declarations` | Array | 함수 정의 **밖**에서 **바뀐 것만** (동일은 없다). 헤더 · PL/SQL 스펙의 변경을 말할 때 쓴다 |
+| `files[].declarations[].kind` | String | `macro` `#define` (인클루드 가드 제외) / `prototype` 함수 선언 — 같은 파일에 정의가 있으면 제외 / `type` `typedef` · `struct` · `union` · `enum` |
+| `files[].declarations[].status` | String | `added` · `removed` · `modified` — 변경은 선언 본문끼리 견준다(주석 · 공백 차이 제외) |
 | `skipped` | Number | 확장자 미대상·용량 초과로 **아예 읽지 않은** 파일 수 (좌우 합계) |
 | `exclude.file` | String | 요청의 `excludeFile` 값. 빈 문자열이면 이 기능을 쓰지 않은 것 |
 | `exclude.rules` | Number | 규칙 파일에서 읽어 들인 규칙 수 |
