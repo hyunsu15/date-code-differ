@@ -8,6 +8,7 @@ import {
   type HtmlReportInput,
 } from '../src/features/report/htmlReport.ts'
 import type {
+  ComparedDeclaration,
   ComparedFile,
   ComparedFunction,
   DiffStats,
@@ -35,7 +36,8 @@ const file = (
   path: string,
   status: FileStatus,
   stats: Partial<DiffStats> = {},
-  functions: ComparedFunction[] = []
+  functions: ComparedFunction[] = [],
+  declarations: ComparedDeclaration[] = []
 ): ComparedFile => ({
   path,
   name: path.split('/').pop() ?? path,
@@ -47,6 +49,7 @@ const file = (
   excluded: false,
   excludedBy: null,
   functions,
+  declarations,
 })
 
 const section = (kind: SchemaKind): SchemaSection => ({
@@ -268,4 +271,33 @@ test('환경 설정이 없으면(이름 빈 값) 칸 이름을 전체로', () =>
 
 test('파일 이름 — 종류와 기간이 들어간다', () => {
   assert.equal(htmlReportFileName({ from: '20261127', to: '20261204' }), '변경보고서_환경별_2026-11-27_2026-12-04.html')
+})
+
+test('헤더처럼 함수가 없어도 바뀐 함수 선언 · 타입 · 매크로를 무리별로 적는다', () => {
+  const header = file('ord/ord_common.h', 'modified', {}, [], [
+    { kind: 'macro', name: 'ERR_ISIN_LMT', status: 'added' },
+    { kind: 'type', name: 'ORD_REQ', status: 'modified' },
+    { kind: 'macro', name: 'ERR_OLD', status: 'removed' },
+    { kind: 'prototype', name: 'chk_isin_limit', status: 'added' },
+  ])
+  const env: EnvReport = { env: '테스트', code: { ok: true, left: 'a', right: 'b', items: [header] }, schema: null }
+  assert.deepEqual(tables(buildHtmlReport(input([env])))[1][1], [
+    'ord/ord_common.h',
+    '함수 선언 추가: chk_isin_limit\n타입 변경: ORD_REQ\n매크로 추가: ERR_ISIN_LMT\n매크로 삭제: ERR_OLD',
+    '',
+  ])
+})
+
+test('함수와 선언이 함께 바뀐 파일은 함수가 먼저', () => {
+  const pc = file('a.pc', 'modified', {}, [fn('run', 'modified')], [{ kind: 'macro', name: 'MAX', status: 'modified' }])
+  const env: EnvReport = { env: '테스트', code: { ok: true, left: 'a', right: 'b', items: [pc] }, schema: null }
+  assert.equal(tables(buildHtmlReport(input([env])))[1][1][1], '함수 변경: run\n매크로 변경: MAX')
+})
+
+test('테이블명 칸은 좁게(이름 25자 남짓), 소스명 칸은 경로라 넓게', () => {
+  const html = buildHtmlReport(input([TEST]))
+  assert.match(html, /<th>소스명<\/th>/)
+  assert.match(html, /<col class="c-src">[\s\S]*?<th>소스명/)
+  assert.match(html, /<col class="c-table">[\s\S]*?<th>테이블명/)
+  assert.match(html, /\.detail col\.c-table \{ width: 230px; \}/)
 })

@@ -1,5 +1,12 @@
 import { changeLegend, schemaChangeRows, sideNames } from '../schema/schemaWording.ts'
-import { STATUS_LABEL, type ComparedFile, type FileStatus, type TableDiff } from '../../types.ts'
+import {
+  DECLARATION_LABEL,
+  STATUS_LABEL,
+  type ComparedFile,
+  type DeclarationKind,
+  type FileStatus,
+  type TableDiff,
+} from '../../types.ts'
 
 /**
  * **환경별** 변경 보고서를 HTML 한 장으로 만든다 — 브라우저로 열어 보거나 인쇄(PDF)해 돌린다.
@@ -162,24 +169,39 @@ function summary(input: HtmlReportInput): string {
 
 /* ---------------- 2. 상세 ---------------- */
 
+/** 내용 칸의 무리 순서 — 함수 → 함수 선언 → 타입 → 매크로. 무리 안에서는 추가 → 삭제 → 변경 */
+const DETAIL_GROUPS: { label: string; pick: (file: ComparedFile) => { name: string; status: FileStatus }[] }[] = [
+  { label: '함수', pick: (f) => changed(f.functions) },
+  ...(['prototype', 'type', 'macro'] as const satisfies readonly DeclarationKind[]).map((kind) => ({
+    label: DECLARATION_LABEL[kind],
+    pick: (f: ComparedFile) => f.declarations.filter((d) => d.kind === kind),
+  })),
+]
+
 /**
- * 소스 한 건의 "내용" — 바뀐 **함수**를 상태별로(`함수 추가: …`). 바뀐 함수를 못 찾은 파일(헤더 · 함수 밖만 바뀜)만
- * 파일 상태(추가 · 삭제 · 변경)를 적는다 — 둘 다 적으면 `추가` / `함수 추가:` 처럼 같은 말이 겹쳐 읽힌다.
- * 함수 이름이 있어야 받는 사람이 "무엇을 고친 배포인지" 를 읽는다. 줄 수는 넣지 않는다(사용자 요청).
+ * 소스 한 건의 "내용" — 바뀐 **함수**와 함수 밖에서 바뀐 **함수 선언 · 타입 · 매크로**를 상태별로
+ * (`함수 추가: …` · `매크로 변경: …`). 헤더(`.h`)는 함수가 없어 뒤엣것이 있어야 무엇이 바뀌었는지 보인다.
+ * 이름을 하나도 못 찾은 파일(본문 밖 주석 · 전역 변수만 바뀜 등)만 파일 상태(추가 · 삭제 · 변경)를 적는다 —
+ * 둘 다 적으면 `추가` / `함수 추가:` 처럼 같은 말이 겹쳐 읽힌다.
  */
 function fileDetail(file: ComparedFile): string {
-  const fns = changed(file.functions)
-  const lines = (['added', 'removed', 'modified'] as const)
-    .map((status) => {
-      const names = fns.filter((f) => f.status === status).map((f) => f.name)
-      return names.length > 0 ? `<div>함수 ${esc(STATUS_LABEL[status])}: ${esc(names.join(', '))}</div>` : ''
-    })
-    .filter(Boolean)
+  const lines: string[] = []
+  for (const group of DETAIL_GROUPS) {
+    const items = group.pick(file)
+    for (const status of ['added', 'removed', 'modified'] as const) {
+      const names = items.filter((d) => d.status === status).map((d) => d.name)
+      if (names.length > 0) lines.push(`<div>${esc(`${group.label} ${STATUS_LABEL[status]}: ${names.join(', ')}`)}</div>`)
+    }
+  }
   return lines.length > 0 ? lines.join('') : `<div class="state">${esc(STATUS_LABEL[file.status])}</div>`
 }
 
-/** 상세 표 네 개의 칸 너비를 맞춘다 — 빈 표도 줄이 같아야 위아래로 읽힌다 */
-const DETAIL_COLS = '<colgroup><col class="c-name"><col><col class="c-note"></colgroup>'
+/**
+ * 상세 표의 칸 너비 — 같은 종류(소스끼리 · 스키마끼리)는 빈 표도 줄이 맞는다.
+ * 테이블명은 길어야 25자 남짓이라 좁게 두고 남는 폭을 내용에 준다. 소스명은 경로라 더 넓다.
+ */
+const detailCols = (name: 'c-src' | 'c-table'): string =>
+  `<colgroup><col class="${name}"><col><col class="c-note"></colgroup>`
 
 /** 비고는 비워 둔다 — 받은 사람이 인쇄본에 손으로 적는 칸이다 */
 const NOTE_CELL = '<td class="note"></td>'
@@ -192,7 +214,7 @@ function codeSection(no: string, env: EnvReport): string {
   const when = part.ok ? ` <small>${esc(period(part.left, part.right))}</small>` : ''
   const head = `<h3>${no} 소스 변경 — ${esc(envName(env.env))}${when}</h3>`
   const table = (body: string): string =>
-    `<table class="detail">${DETAIL_COLS}<thead><tr><th>소스명</th><th>내용</th><th>비고</th></tr></thead><tbody>${body}</tbody></table>`
+    `<table class="detail">${detailCols('c-src')}<thead><tr><th>소스명</th><th>내용</th><th>비고</th></tr></thead><tbody>${body}</tbody></table>`
 
   if (!part.ok) return `${head}\n${table(emptyRow(3, `비교하지 못했습니다 — ${part.reason}`))}`
   const files = changed(part.items).sort(
@@ -228,7 +250,7 @@ function schemaSection(no: string, env: EnvReport, part: EnvSchemaPart | null): 
   const when = part?.ok && !part.sameDump ? ` <small>${esc(period(part.left, part.right))}</small>` : ''
   const head = `<h3>${no} 스키마 변경 — ${esc(envName(env.env))}${when}</h3>`
   const table = (body: string): string =>
-    `<table class="detail">${DETAIL_COLS}<thead><tr><th>테이블명</th><th>내용</th><th>비고</th></tr></thead><tbody>${body}</tbody></table>`
+    `<table class="detail">${detailCols('c-table')}<thead><tr><th>테이블명</th><th>내용</th><th>비고</th></tr></thead><tbody>${body}</tbody></table>`
 
   // 설정이 없어 0건 — 사유는 요약표 각주가 말한다. 상세는 다른 빈 절과 같은 말로
   if (!part) return `${head}\n${table(emptyRow(3, NO_CHANGE))}`
@@ -291,7 +313,8 @@ tbody th { background: #fafafa; width: 120px; }
 .summary td.na { font-size: 22px; color: #8e8e93; }
 .mark { margin-left: 2px; font-size: 11px; font-weight: 600; color: #c62828; }
 .detail { table-layout: fixed; }
-.detail col.c-name { width: 32%; }
+.detail col.c-src { width: 32%; }
+.detail col.c-table { width: 230px; }
 .detail col.c-note { width: 160px; }
 .detail td.name { font-family: Consolas, "D2Coding", monospace; word-break: break-all; }
 .state { font-weight: 600; }
