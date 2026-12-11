@@ -740,6 +740,8 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
 .diff-row { display: grid; }
 .diff-row.pane-row { grid-template-columns: var(--gutter) minmax(0, 1fr); }
 .diff-row.unified { grid-template-columns: var(--gutter) var(--gutter) minmax(0, 1fr); }
+/* 바뀐 곳이 없는 파일 — 이전 · 이후 번호가 늘 같아 한 칸만 */
+.diff-row.unified.one-ln { grid-template-columns: var(--gutter) minmax(0, 1fr); }
 
 /* 반대편 줄을 같은 칸에 겹쳐 두어 좌우 행 높이를 맞춘다 (겹침 레이어) */
 .stack { display: grid; min-width: 0; }

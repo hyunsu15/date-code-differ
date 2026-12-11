@@ -198,6 +198,11 @@ const PaneRow = memo(function PaneRow({
 
 /* ------------------------------------------------------------------ */
 /* 통합 보기 — modify 는 삭제행 + 추가행 두 줄로 펼친다                   */
+/*                                                                    */
+/* 줄 번호 칸 — 바뀐 곳이 있으면 이전 · 이후 **두 칸**, 없으면 **한 칸**.      */
+/* 바뀐 파일은 바뀐 곳 아래로 두 번호가 어긋나(117 / 118) 둘 다 있어야 원본의   */
+/* 몇째 줄인지 정확하다. 한 칸에 섞으면 지운 줄의 이전 번호가 이후 번호처럼      */
+/* 읽힌다. 바뀐 곳이 없으면 두 칸이 늘 같은 숫자(`30 30`)라 하나만 남긴다.      */
 /* ------------------------------------------------------------------ */
 
 interface UnifiedRowProps {
@@ -208,6 +213,8 @@ interface UnifiedRowProps {
   activeMatch: CodeMatch | null
   focused: boolean
   hunkStart: number | undefined
+  /** 줄 번호를 한 칸만 — 바뀐 곳이 없는 파일 */
+  oneLineNo: boolean
 }
 
 const UnifiedRows = memo(function UnifiedRows({
@@ -218,6 +225,7 @@ const UnifiedRows = memo(function UnifiedRows({
   activeMatch,
   focused,
   hunkStart,
+  oneLineNo,
 }: UnifiedRowProps) {
   const out: ReactNode[] = []
   const activeFor = (s: 'a' | 'b'): CharRange | null =>
@@ -240,12 +248,18 @@ const UnifiedRows = memo(function UnifiedRows({
     out.push(
       <div
         key={key}
-        className={cx('diff-row', 'unified', focused && 'focused')}
+        className={cx('diff-row', 'unified', oneLineNo && 'one-ln', focused && 'focused')}
         data-hunk-start={anchor}
         data-row={row.id}
       >
-        <div className={cx('ln', cls)}>{aNo ?? ''}</div>
-        <div className={cx('ln', cls)}>{bNo ?? ''}</div>
+        {oneLineNo ? (
+          <div className={cx('ln', cls)}>{bNo ?? aNo ?? ''}</div>
+        ) : (
+          <>
+            <div className={cx('ln', cls)}>{aNo ?? ''}</div>
+            <div className={cx('ln', cls)}>{bNo ?? ''}</div>
+          </>
+        )}
         <div className={cls}>
           <CodeCell
             text={text}
@@ -621,6 +635,7 @@ export default function DiffViewer({
                   hunkStartAt,
                   searchByRow,
                   activeMatch,
+                  oneLineNo: hunks.length === 0,
                 })}
                 {block.opened && isLong(block) && (
                   <FoldBar block={block} onCollapse={collapseGap} bottom />
@@ -811,6 +826,7 @@ interface UnifiedContext {
   hunkStartAt: Map<number, number>
   searchByRow: Map<number, RowMatches>
   activeMatch: CodeMatch | null
+  oneLineNo: boolean
 }
 
 function renderUnified(block: RenderBlock, rows: DiffRow[], ctx: UnifiedContext): ReactNode[] {
@@ -828,6 +844,7 @@ function renderUnified(block: RenderBlock, rows: DiffRow[], ctx: UnifiedContext)
         activeMatch={ctx.activeMatch}
         focused={ctx.hunkOfRow.get(i) === ctx.currentHunk}
         hunkStart={ctx.hunkStartAt.get(i)}
+        oneLineNo={ctx.oneLineNo}
       />
     )
   }
