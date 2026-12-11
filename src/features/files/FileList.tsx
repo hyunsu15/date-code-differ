@@ -1,6 +1,10 @@
+import { useState } from 'react'
 import { pct, simColor, splitPath } from '../../lib/format.ts'
-import { STATUS_LABEL, type ComparedFile } from '../../types.ts'
+import { STATUS_LABEL, type ComparedFile, type ComparedFunction } from '../../types.ts'
 import SameFold from './SameFold.tsx'
+
+/** 한 파일에서 처음에 보여 줄 함수 수 — 넘으면 `+N개` 로 접는다 */
+const FUNCTION_PREVIEW = 3
 
 interface FileListProps {
   /** 바뀐 파일 — 늘 보인다 */
@@ -13,6 +17,12 @@ interface FileListProps {
   onToggleSame: () => void
   selectedPath: string | null
   onSelect: (path: string) => void
+  /** 함수명으로만 검색에 걸린 파일 → 걸린 함수들 (`lib/fileSearch.ts`). 경로로 걸린 파일은 없다 */
+  functionHits: ReadonlyMap<string, ComparedFunction[]>
+  /** 함수명에서 검색어를 굵게 칠하려고 받는다 */
+  query: string
+  /** 함수를 누르면 그 파일을 열고 함수가 시작되는 줄로 간다 */
+  onSelectFunction: (path: string, fn: ComparedFunction) => void
   /**
    * **내 제외 목록**에 넣거나 뺀다 (`features/settings/localExclude.ts`).
    * 팀이 함께 쓰는 규칙 파일은 여기서 건드리지 않는다.
@@ -41,9 +51,16 @@ export default function FileList({
   onToggleSame,
   selectedPath,
   onSelect,
+  functionHits,
+  query,
+  onSelectFunction,
   onToggleExclude,
   emptyMessage,
 }: FileListProps) {
+  /** `+N개` 를 눌러 함수를 다 펼친 파일 */
+  const [allFunctions, setAllFunctions] = useState<ReadonlySet<string>>(() => new Set())
+  const showAllFunctions = (path: string): void => setAllFunctions((prev) => new Set(prev).add(path))
+
   if (files.length === 0 && same.length === 0) {
     return (
       <div className="filelist">
@@ -70,55 +87,65 @@ export default function FileList({
               .filter(Boolean)
               .join(' ')}
           >
-            <button
-              type="button"
-              className="file-open"
-              onClick={() => onSelect(f.path)}
-              title={f.excluded ? `${f.path}\n제외 규칙: ${f.excludedBy}` : f.path}
-            >
-              <div className="row1">
-                <span className="fname">{name}</span>
-                <span className={`badge s-${f.status}`}>{STATUS_LABEL[f.status]}</span>
-                {f.excluded && (
-                  <span className="badge s-excluded">{f.excludedLocal ? '내 제외' : '제외'}</span>
-                )}
-              </div>
-
-              {dir && <div className="fdir">{dir}</div>}
-
-              {f.excluded && (
-                <div className="excl-why">
-                  {f.excludedLocal ? '내 목록' : '규칙'} · {f.excludedBy}
+            <div className="file-main">
+              <button
+                type="button"
+                className="file-open"
+                onClick={() => onSelect(f.path)}
+                title={f.excluded ? `${f.path}\n제외 규칙: ${f.excludedBy}` : f.path}
+              >
+                <div className="row1">
+                  <span className="fname">{name}</span>
+                  <span className={`badge s-${f.status}`}>{STATUS_LABEL[f.status]}</span>
+                  {f.excluded && (
+                    <span className="badge s-excluded">{f.excludedLocal ? '내 제외' : '제외'}</span>
+                  )}
                 </div>
-              )}
 
-              <div className="row2">
-                {oneSided ? (
-                  <span className="no-sim">
-                    {/* 추가·삭제는 배지가 이미 말한다 — 여기는 크기만. "이후 스냅샷에만" 은
-                        환경 간 비교(운영 → 테스트)에서는 이전·이후가 아니라 틀린 말이었다 */}
-                    파일 전체 · {f.status === 'added' ? f.stats.added : f.stats.removed}줄
-                  </span>
-                ) : (
-                  <>
-                    <span className="simbar">
-                      <i
-                        style={{
-                          width: `${f.stats.lineSimilarity * 100}%`,
-                          background: simColor(f.stats.lineSimilarity),
-                        }}
-                      />
-                    </span>
-                    <span className="simpct" style={{ color: simColor(f.stats.lineSimilarity) }}>
-                      {pct(f.stats.lineSimilarity, 0)}
-                    </span>
-                    {f.stats.added > 0 && <span className="add">+{f.stats.added}</span>}
-                    {f.stats.removed > 0 && <span className="del">−{f.stats.removed}</span>}
-                    {f.stats.modified > 0 && <span className="mod">~{f.stats.modified}</span>}
-                  </>
+                {dir && <div className="fdir">{dir}</div>}
+
+                {f.excluded && (
+                  <div className="excl-why">
+                    {f.excludedLocal ? '내 목록' : '규칙'} · {f.excludedBy}
+                  </div>
                 )}
-              </div>
-            </button>
+
+                <div className="row2">
+                  {oneSided ? (
+                    <span className="no-sim">
+                      {/* 추가·삭제는 배지가 이미 말한다 — 여기는 크기만. "이후 스냅샷에만" 은
+                          환경 간 비교(운영 → 테스트)에서는 이전·이후가 아니라 틀린 말이었다 */}
+                      파일 전체 · {f.status === 'added' ? f.stats.added : f.stats.removed}줄
+                    </span>
+                  ) : (
+                    <>
+                      <span className="simbar">
+                        <i
+                          style={{
+                            width: `${f.stats.lineSimilarity * 100}%`,
+                            background: simColor(f.stats.lineSimilarity),
+                          }}
+                        />
+                      </span>
+                      <span className="simpct" style={{ color: simColor(f.stats.lineSimilarity) }}>
+                        {pct(f.stats.lineSimilarity, 0)}
+                      </span>
+                      {f.stats.added > 0 && <span className="add">+{f.stats.added}</span>}
+                      {f.stats.removed > 0 && <span className="del">−{f.stats.removed}</span>}
+                      {f.stats.modified > 0 && <span className="mod">~{f.stats.modified}</span>}
+                    </>
+                  )}
+                </div>
+              </button>
+
+              <FunctionHits
+                hits={functionHits.get(f.path)}
+                query={query}
+                all={allFunctions.has(f.path)}
+                onShowAll={() => showAllFunctions(f.path)}
+                onSelect={(fn) => onSelectFunction(f.path, fn)}
+              />
+            </div>
 
             <button
               type="button"
@@ -153,5 +180,71 @@ export default function FileList({
       <SameFold count={same.length} open={sameOpen} searching={searching} noun="파일" onToggle={onToggleSame} />
       {(sameOpen || searching) && same.map(item)}
     </div>
+  )
+}
+
+/** 검색어가 든 부분을 굵게 — 왜 걸렸는지 한눈에 */
+function Highlighted({ text, query }: { text: string; query: string }) {
+  const q = query.trim().toLowerCase()
+  const at = q ? text.toLowerCase().indexOf(q) : -1
+  if (at < 0) return <>{text}</>
+  return (
+    <>
+      {text.slice(0, at)}
+      <mark>{text.slice(at, at + q.length)}</mark>
+      {text.slice(at + q.length)}
+    </>
+  )
+}
+
+interface FunctionHitsProps {
+  hits: ComparedFunction[] | undefined
+  query: string
+  /** 접지 않고 다 보여 줄지 */
+  all: boolean
+  onShowAll: () => void
+  onSelect: (fn: ComparedFunction) => void
+}
+
+/**
+ * 함수명으로 검색에 걸린 파일의 **걸린 함수들** — 파일 행 바로 아래.
+ * 누르면 그 함수가 시작되는 줄로 간다. 판정이 동일이 아니면 배지를 단다 (파일 배지와 같은 말).
+ */
+function FunctionHits({ hits, query, all, onShowAll, onSelect }: FunctionHitsProps) {
+  if (!hits || hits.length === 0) return null
+  const shown = all ? hits : hits.slice(0, FUNCTION_PREVIEW)
+  const rest = hits.length - shown.length
+
+  return (
+    <ul className="fn-hits" aria-label="검색에 걸린 함수">
+      {shown.map((fn) => {
+        const line = fn.rightLine ?? fn.leftLine
+        return (
+          <li key={fn.name}>
+            <button
+              type="button"
+              className="fn-hit"
+              onClick={() => onSelect(fn)}
+              title={`${fn.name} — ${fn.rightLine === null ? '왼쪽 ' : ''}${line}번째 줄로 이동`}
+            >
+              <span className="fn-mark" aria-hidden="true">ƒ</span>
+              <span className="fn-name">
+                <Highlighted text={fn.name} query={query} />
+              </span>
+              {fn.status !== 'same' && (
+                <span className={`badge s-${fn.status}`}>{STATUS_LABEL[fn.status]}</span>
+              )}
+            </button>
+          </li>
+        )
+      })}
+      {rest > 0 && (
+        <li>
+          <button type="button" className="fn-more" onClick={onShowAll}>
+            +{rest}개 더 보기
+          </button>
+        </li>
+      )}
+    </ul>
   )
 }

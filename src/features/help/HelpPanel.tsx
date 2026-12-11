@@ -8,7 +8,7 @@ const SHORTCUTS: { keys: string[]; what: string }[] = [
   { keys: ['n', 'j', 'Alt+↓'], what: '다음 diff 포인트' },
   { keys: ['p', 'k', 'Alt+↑'], what: '이전 diff 포인트' },
   { keys: [']', '['], what: '다음 / 이전 파일' },
-  { keys: ['/'], what: '파일 경로 검색으로 이동' },
+  { keys: ['/'], what: '파일 경로 · 함수명 검색으로 이동' },
   { keys: ['u'], what: '나란히 ↔ 통합 보기' },
   { keys: ['Alt+A'], what: '변경만 ↔ 전체 코드' },
   { keys: ['Alt+S'], what: '좌우 동기 스크롤 켜기 / 끄기' },

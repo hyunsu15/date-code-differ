@@ -298,6 +298,9 @@ const UnifiedRows = memo(function UnifiedRows({
 
 /* ------------------------------------------------------------------ */
 
+/** 함수로 이동한 줄을 표시해 두는 시간 — `styles.css` 의 `jump-flash` 애니메이션 길이와 같다 */
+const JUMP_FLASH_MS = 1600
+
 interface DiffViewerProps {
   diff: FileDiff
   /** 선택된 파일의 상대 경로 — 바뀌면 접기·스크롤 상태를 초기화한다 */
@@ -339,6 +342,11 @@ interface DiffViewerProps {
   searchByRow: Map<number, RowMatches>
   /** 현재 선택된 검색 결과 */
   activeMatch: CodeMatch | null
+  /**
+   * 이 줄로 가라 — 파일 목록에서 함수를 눌렀을 때 (`side` 쪽 원본 줄 번호).
+   * `seq` 가 바뀔 때마다 한 번 간다. 접혀 있으면 그 구간만 펼친다.
+   */
+  jumpTo: { side: 'a' | 'b'; line: number; seq: number } | null
 }
 
 export default function DiffViewer({
@@ -363,6 +371,7 @@ export default function DiffViewer({
   onCurrentHunkChange,
   searchByRow,
   activeMatch,
+  jumpTo,
 }: DiffViewerProps) {
   const paneA = useRef<HTMLDivElement | null>(null)
   const paneB = useRef<HTMLDivElement | null>(null)
@@ -466,7 +475,28 @@ export default function DiffViewer({
     }
   }, [scrollSeq, currentHunk, split, syncScroll])
 
-  /* ---------------- 검색 결과로 이동 ---------------- */
+  /* ---------------- 검색 결과 · 함수로 이동 ---------------- */
+
+  /** `row` 가 접힌 구간 안이면 그 구간을 펼치고 true — 펼쳐지면 blocks 가 바뀌어 부른 효과가 다시 돈다 */
+  const unfoldFor = (row: number): boolean => {
+    const gap = blocks.find((b) => b.kind === 'gap' && row >= b.from && row <= b.to)
+    if (!gap) return false
+    setExpanded((prev) => new Set(prev).add(gap.from))
+    return true
+  }
+
+  const rowElement = (row: number, side: 'a' | 'b'): HTMLElement | null => {
+    const root = split ? (side === 'a' ? paneA.current : paneB.current) : unifiedRef.current
+    return root?.querySelector<HTMLElement>(`[data-row="${row}"]`) ?? null
+  }
+
+  const scrollToRow = (row: number, side: 'a' | 'b', behavior: ScrollBehavior = 'smooth'): HTMLElement | null => {
+    const el = rowElement(row, side)
+    if (!el) return null
+    suppressObserver.current = Date.now() + 800
+    el.scrollIntoView({ block: 'center', behavior })
+    return el
+  }
 
   const lastScrolled = useRef<CodeMatch | null>(null)
 
@@ -475,27 +505,39 @@ export default function DiffViewer({
       lastScrolled.current = null
       return
     }
-    // 접힌 구간 안에 있으면 먼저 펼친다 — 펼쳐지면 blocks 가 바뀌어 이 효과가 다시 돈다
-    const gap = blocks.find(
-      (b) => b.kind === 'gap' && activeMatch.row >= b.from && activeMatch.row <= b.to
-    )
-    if (gap) {
-      setExpanded((prev) => {
-        const next = new Set(prev)
-        next.add(gap.from)
-        return next
-      })
-      return
-    }
+    if (unfoldFor(activeMatch.row)) return
     if (lastScrolled.current === activeMatch) return
     lastScrolled.current = activeMatch
-
-    const root = split ? (activeMatch.side === 'a' ? paneA.current : paneB.current) : unifiedRef.current
-    const el = root?.querySelector(`[data-row="${activeMatch.row}"]`)
-    if (!el) return
-    suppressObserver.current = Date.now() + 800
-    el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    scrollToRow(activeMatch.row, activeMatch.side)
   }, [activeMatch, blocks, split])
+
+  /** 함수가 시작되는 줄의 행 — 원본 줄 번호를 행 번호로 바꾼다 */
+  const jumpRow = useMemo(() => {
+    if (!jumpTo) return -1
+    return rows.findIndex((r) => (jumpTo.side === 'a' ? r.aNo : r.bNo) === jumpTo.line)
+  }, [jumpTo, rows])
+  const lastJump = useRef(0)
+
+  useEffect(() => {
+    if (!jumpTo || jumpRow < 0) return
+    // 한 번 간 뒤에는 사람이 그 구간을 다시 접어도 또 펴지 않는다
+    if (lastJump.current === jumpTo.seq) return
+    if (unfoldFor(jumpRow)) return
+    lastJump.current = jumpTo.seq
+    // **부드럽게가 아니라 바로** 간다. 나란히 보기의 동기 스크롤은 양쪽이 서로를 맞추는데,
+    // 부드러운 스크롤 도중 반대쪽이 한 박자 늦게 되맞추면 애니메이션이 끊겨 거의 안 움직인다
+    // (브라우저에서 확인). 먼 거리를 건너뛰는 이동이라 바로 가고, 도착한 줄은 아래 표시로 알린다.
+    // 나란히 보기에서는 양쪽 행 번호가 같으므로 두 칸을 같은 줄에 맞춘다.
+    if (split) syncOffsetRef.current = 0
+    scrollToRow(jumpRow, split ? 'a' : jumpTo.side, 'auto')
+    if (split) scrollToRow(jumpRow, 'b', 'auto')
+    const el = rowElement(jumpRow, jumpTo.side)
+    if (!el) return
+    // 어느 줄인지 잠깐 표시한다 — 스크롤만으로는 화면 가운데 어디인지 놓치기 쉽다.
+    // 움직임 줄이기 설정이면 애니메이션 끝 이벤트가 없으므로 시간으로 뗀다
+    el.classList.add('jump-flash')
+    window.setTimeout(() => el.classList.remove('jump-flash'), JUMP_FLASH_MS)
+  }, [jumpTo, jumpRow, blocks, split])
 
   // 스크롤에 따라 현재 diff 포인트 자동 추적 (기준은 왼쪽 패널 / 통합 뷰)
   useEffect(() => {

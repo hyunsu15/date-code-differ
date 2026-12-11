@@ -75,6 +75,7 @@ import {
 } from './features/settings/sourceSettings.ts'
 import SummaryCard from './features/summary/SummaryCard.tsx'
 import { shownItems, splitSame } from './lib/changedFirst.ts'
+import { functionTarget, matchFile } from './lib/fileSearch.ts'
 import { aggregateStats, buildFileDiff } from './lib/diffEngine.ts'
 import { downloadText } from './lib/download.ts'
 import { num, splitPath } from './lib/format.ts'
@@ -87,6 +88,7 @@ import type {
   FileContentResponse,
   SearchOptions,
   SearchResult,
+  ComparedFunction,
   Side,
   Snapshot,
   SnapshotChange,
@@ -496,18 +498,24 @@ export default function App() {
    * 목록에 보일 파일 — **바뀐 파일**과 **동일한 파일** 두 묶음(`splitSame`). 각 묶음 안은 경로순 그대로.
    * 바뀐 파일은 늘 보이고, 동일한 파일은 맨 아래 접힘 줄 밑에 — 펼쳤거나 검색 중일 때만 보인다.
    * **검색은 접기와 상관없이 전체에서** 찾는다. 이전/다음 파일 이동(`[` `]`)은 보이는 것만 따른다.
+   *
+   * 검색어는 경로와 **함수명**에 함께 맞춘다(`matchFile`). 함수명으로만 걸린 파일은
+   * 걸린 함수를 `functionHits` 에 담아 목록이 파일 행 아래에 보여 준다.
    */
   const searchingFiles = query.trim() !== ''
-  const fileGroups = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return splitSame(
+  const { fileGroups, functionHits } = useMemo(() => {
+    const hits = new Map<string, ComparedFunction[]>()
+    const groups = splitSame(
       local.files.filter((f) => {
         if (f.excluded && !showExcluded) return false
         if (selectedPackage && f.packageName !== selectedPackage) return false
-        if (q && !f.path.toLowerCase().includes(q)) return false
+        const fns = matchFile(f, query)
+        if (fns === null) return false
+        if (fns.length > 0) hits.set(f.path, fns)
         return true
       })
     )
+    return { fileGroups: groups, functionHits: hits }
   }, [local, query, selectedPackage, showExcluded])
   const visibleFiles = useMemo(
     () => shownItems(fileGroups.changed, fileGroups.same, sameOpen, searchingFiles),
@@ -531,6 +539,23 @@ export default function App() {
     () => visibleFiles.find((f) => f.path === selectedPath) ?? visibleFiles[0] ?? null,
     [visibleFiles, selectedPath]
   )
+
+  /**
+   * 목록에서 누른 함수 — 그 파일을 열고 함수가 시작되는 줄로 간다.
+   * `seq` 는 같은 함수를 다시 눌러도 다시 가게 하려고 둔다.
+   */
+  const [functionJump, setFunctionJump] = useState<
+    { path: string; side: 'a' | 'b'; line: number; seq: number } | null
+  >(null)
+  const selectFunction = useCallback((path: string, fn: ComparedFunction): void => {
+    const target = functionTarget(fn)
+    setSelectedPath(path)
+    if (target) setFunctionJump({ path, ...target, seq: Date.now() })
+  }, [])
+  // 다른 파일로 옮기면 잊는다 — 남겨 두면 그 파일로 돌아왔을 때 뷰어가 새로 뜨면서 또 그 줄로 간다
+  useEffect(() => {
+    if (functionJump && functionJump.path !== selectedFile?.path) setFunctionJump(null)
+  }, [functionJump, selectedFile?.path])
 
   // 필터 때문에 선택이 사라지면 목록의 첫 항목으로 옮겨 붙인다
   useEffect(() => {
@@ -1470,7 +1495,7 @@ export default function App() {
                   ref={fileSearchRef}
                   className="search"
                   type="search"
-                  placeholder="파일 경로 검색 ( / )"
+                  placeholder="파일 경로 · 함수명 검색 ( / )"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />
@@ -1532,6 +1557,9 @@ export default function App() {
                 onToggleSame={() => setSameOpen((v) => !v)}
                 selectedPath={selectedFile?.path ?? null}
                 onSelect={setSelectedPath}
+                functionHits={functionHits}
+                query={query}
+                onSelectFunction={selectFunction}
                 onToggleExclude={toggleMyExclude}
                 emptyMessage={emptyFileMessage()}
               />
@@ -1586,6 +1614,7 @@ export default function App() {
                   onCurrentHunkChange={goHunk}
                   searchByRow={searchResult.byRow}
                   activeMatch={activeMatch}
+                  jumpTo={functionJump?.path === selectedFile.path ? functionJump : null}
                 />
               </>
             ) : selectedFile ? (
