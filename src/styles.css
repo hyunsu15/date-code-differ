@@ -1584,7 +1584,7 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
 
 .settings-missing { font-size: 12px; color: var(--del-fg); }
 
-/* ---------- 변경 없는 덤프 정리 (개발 서버에서만) ---------- */
+/* ---------- 변경 없는 덤프 정리 ---------- */
 
 /* 내용만큼만 — 설정 창처럼 높이를 고정하면 "지울 덤프가 없습니다" 한 줄에 빈 창이 크게 뜬다 */
 .settings.prune { height: auto; max-height: min(640px, 85vh); }

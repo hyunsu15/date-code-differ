@@ -15,7 +15,7 @@ import type {
 } from '../types.ts'
 
 /**
- * 개발 서버의 API 클라이언트. 읽기 전용이고, 개발 서버에만 있는 덤프 정리(`deleteSchemaDuplicates`)만 예외다.
+ * 개발 서버의 API 클라이언트. 읽기 전용이고, 덤프 정리(`deleteSchemaDuplicates`)만 예외다.
  * 비교 대상 위치(로컬/SSH)는 서버가 들고 있지 않으므로 **요청마다 함께 보낸다.**
  */
 
@@ -145,7 +145,7 @@ export function fetchSchemaChanges(
 }
 
 /**
- * 한 환경에서 바로 앞 덤프와 테이블이 같아 지워도 되는 덤프 날짜 — **개발 서버에만 있다** (미리보기).
+ * 한 환경에서 바로 앞 덤프와 테이블이 같아 지워도 되는 덤프 날짜 (미리보기).
  * 서버가 읽어 둔 덤프를 버리고 지금 파일로 센다.
  */
 export function fetchSchemaDuplicates(source: SourceConfig, env: string): Promise<SchemaDuplicatesResponse> {
@@ -153,7 +153,7 @@ export function fetchSchemaDuplicates(source: SourceConfig, env: string): Promis
 }
 
 /**
- * 미리보기에서 본 날짜의 덤프를 지운다 — **개발 서버에만 있다.** 서버가 다시 세어 지금도 지워도 되는 것만
+ * 미리보기에서 본 날짜의 덤프를 지운다. 서버가 다시 세어 지금도 지워도 되는 것만
  * 지우므로, 돌아온 `deleted` 가 보낸 것보다 적을 수 있다.
  */
 export function deleteSchemaDuplicates(

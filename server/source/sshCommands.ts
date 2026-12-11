@@ -203,7 +203,7 @@ export const readTextFileCommand = (remotePath: string): string =>
   fileFragment(quoteRemotePath(remotePath))
 
 /**
- * **스냅샷 밖** 폴더의 파일 몇 개를 지운다 — 원격에서 도는 유일한 쓰기 명령 (개발 서버의 덤프 정리).
+ * **스냅샷 밖** 폴더의 파일 몇 개를 지운다 — 원격에서 도는 유일한 쓰기 명령 (덤프 정리).
  *
  * `cd` 가 실패하면(폴더 없음) `rm` 까지 가지 않는다. `rm -f` 라 이미 없는 파일은 실패가 아니다.
  * 이름은 하나씩 작은따옴표로 감싸고 `--` 뒤에 둬 `-` 로 시작해도 옵션으로 읽히지 않는다.

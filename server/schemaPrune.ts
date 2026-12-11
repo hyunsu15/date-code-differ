@@ -3,7 +3,7 @@ import { clearSchemaCache, joinPath, listSchemaChanges, schemaFileName, type Sch
 import type { SchemaConfig, SnapshotChange } from '../src/types.ts'
 
 /**
- * 변경 없는 스키마 덤프 정리 — **개발 서버에만** 붙는다 (`schemaPruneApi.ts`).
+ * 변경 없는 스키마 덤프 정리 — API 는 `schemaPruneApi.ts`.
  *
  * 덤프는 매일 뜨므로 아무것도 안 바뀐 날의 파일도 쌓인다. 날짜 목록의 변경 이력은 그런 날을 이미 접어
  * 보여주지만(`changeHistory`), 날짜 직접 목록과 폴더에는 그대로 남는다. 그 파일을 지운다.

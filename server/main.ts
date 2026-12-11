@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { API_BASE, createHandler } from './api.ts'
+import { createSchemaPruneHandler } from './schemaPruneApi.ts'
 import { sendError } from './http.ts'
 import { readRepositoryConfig } from './snapshotRepository.ts'
 import { SCAN } from '../change/config.ts'
@@ -14,7 +15,7 @@ import type { SchemaConfig } from '../src/types.ts'
  * Vite 없이 배포할 때 쓴다. 화면과 API 가 같은 출처라 클라이언트가 쓰는
  * `/api/v1` 절대 경로가 그대로 맞고, CORS 도 프록시 설정도 필요 없다.
  *
- * ⚠ **이 API 에는 인증이 없다.** 대상 폴더를 읽고 ssh 를 실행하므로
+ * ⚠ **이 API 에는 인증이 없다.** 대상 폴더를 읽고 ssh 를 실행하며, 변경 없는 스키마 덤프를 지울 수도 있으므로
  * 사내망 안이나 리버스 프록시 뒤에 둔다. 같은 장비에 nginx 를 세운다면
  * `HOST=127.0.0.1` 로 바깥 노출을 막고 nginx 만 앞에 내보낸다.
  *
@@ -58,7 +59,10 @@ const MIME: Record<string, string> = {
 /** 나중에 생긴 설정이라 예전 config.ts 에는 없을 수 있다 (vite.config.ts 와 같은 규칙) */
 const SCHEMA = (userConfig as { SCHEMA?: Partial<SchemaConfig> }).SCHEMA
 
-const api = createHandler(readRepositoryConfig(SCAN, SCHEMA), PROJECT_ROOT)
+const repositoryConfig = readRepositoryConfig(SCAN, SCHEMA)
+const api = createHandler(repositoryConfig, PROJECT_ROOT)
+/** 변경 없는 스키마 덤프 정리 — 이 서버의 유일한 쓰기 API (GET · DELETE /schemas/duplicates) */
+const prune = createSchemaPruneHandler(repositoryConfig, PROJECT_ROOT)
 
 /** `/api/v1` 로 시작하는가 — `/api/v1abc` 같은 남의 경로는 걸리지 않게 경계를 본다 */
 function isApiRequest(url: string): boolean {
@@ -161,8 +165,9 @@ const server = createServer((req, res) => {
 
     // 미매칭 API 경로는 **JSON 404** 로 끝낸다. 화면 파일로 흘려보내면
     // `<!doctype html>` 이 200 으로 나가서 클라이언트가 JSON 파싱에서 죽는다.
-    api(req, res, () =>
-      sendError(res, 404, 'NOT_FOUND', `없는 API 경로입니다: ${req.method} ${url}`)
+    // 덤프 정리를 먼저 — 그 경로가 아니면 읽기 API 로 넘긴다 (vite 플러그인과 같은 순서)
+    prune(req, res, () =>
+      api(req, res, () => sendError(res, 404, 'NOT_FOUND', `없는 API 경로입니다: ${req.method} ${url}`))
     )
     return
   }

@@ -56,7 +56,7 @@ interface SchemaPaneProps {
   /** 글자 크기는 코드 화면과 나눠 쓴다 (`features/settings/FontSize.tsx`) */
   codeFontSize: number
   onChangeFontSize: (next: number) => void
-  /** 변경 없는 덤프를 지운 뒤 — 날짜 목록을 다시 읽게 한다 (개발 서버에서만 불린다) */
+  /** 변경 없는 덤프를 지운 뒤 — 날짜 목록을 다시 읽게 한다 */
   onPruned: () => void
 }
 
@@ -430,8 +430,7 @@ export default function SchemaPane({
 
         <div style={{ flex: 1 }} />
 
-        {/* 덤프 파일을 지우는 버튼이라 개발 서버에서만 — 배포 빌드에서는 코드째 빠진다 */}
-        {import.meta.env.DEV && <SchemaPrune source={source} envs={pruneEnvs} onPruned={onPruned} />}
+        <SchemaPrune source={source} envs={pruneEnvs} onPruned={onPruned} />
 
         <button type="button" className="btn sm" onClick={onToggleSidebar}>
           {showSidebar ? '◧ 목록 숨기기' : '▣ 목록 보기'}

@@ -10,7 +10,7 @@ import { createSource, sourceKey } from '../server/source/resolve.ts'
 import type { SnapshotChange, SourceConfig } from '../src/types.ts'
 
 /**
- * 변경 없는 스키마 덤프 정리 (개발 서버 전용).
+ * 변경 없는 스키마 덤프 정리.
  * 지우는 기능이라 실제 폴더 위에서 무엇이 남고 무엇이 사라지는지 본다.
  */
 

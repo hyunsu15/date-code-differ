@@ -9,7 +9,7 @@ import type { SchemaConfig, ScanConfig } from '../src/types.ts'
  *
  * 라우팅은 여기 없다 — `api.ts` 에 있고, 독립 실행 서버(`main.ts`)와 같은 핸들러를 쓴다.
  * 이 파일이 하는 일은 두 가지뿐이다: 설정을 읽어 두고, 미들웨어로 꽂는다.
- * 개발 서버에만 변경 없는 스키마 덤프 정리(`schemaPruneApi.ts`, 유일한 쓰기 API)를 함께 꽂는다.
+ * 변경 없는 스키마 덤프 정리(`schemaPruneApi.ts`, 유일한 쓰기 API)도 함께 꽂는다 — 배포 서버(`main.ts`)와 같다.
  *
  * `server.middlewares.use(API_BASE, ...)` 로 마운트하면 connect 가 접두사를 잘라 주므로
  * 핸들러는 `/snapshots` 같은 나머지 경로만 본다.
@@ -33,7 +33,7 @@ export default function codeRepository(
     },
 
     configureServer(server) {
-      // 변경 없는 스키마 덤프 정리(삭제)는 **개발 서버에만** 붙인다 — 미리보기 · 배포 서버(main.ts)는 읽기 전용 그대로
+      // 덤프 정리(GET · DELETE /schemas/duplicates)를 먼저 — 읽기 핸들러는 GET 이 아니면 넘긴다
       server.middlewares.use(API_BASE, createSchemaPruneHandler(cfg, projectRoot))
       server.middlewares.use(API_BASE, createHandler(cfg, projectRoot))
       server.config.logger.info(
@@ -42,6 +42,7 @@ export default function codeRepository(
     },
 
     configurePreviewServer(server) {
+      server.middlewares.use(API_BASE, createSchemaPruneHandler(cfg, projectRoot))
       server.middlewares.use(API_BASE, createHandler(cfg, projectRoot))
     },
   }

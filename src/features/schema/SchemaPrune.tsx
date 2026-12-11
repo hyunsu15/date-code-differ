@@ -32,7 +32,7 @@ type Stage =
 const total = (found: Found): number => found.reduce((sum, f) => sum + f.dates.length, 0)
 
 /**
- * **변경 없는 덤프 정리** — 개발 서버(`npm run dev`)에서만 보인다(부르는 쪽이 `import.meta.env.DEV` 로 가린다).
+ * **변경 없는 덤프 정리** — 이 화면에서 유일하게 파일을 지우는 버튼이다.
  *
  * 누르면 바로 지우지 않는다. 먼저 지울 날짜를 환경별로 보여주고, 확인을 한 번 더 받는다 — 지운 파일은
  * 되돌릴 수 없다. 지울 것은 서버가 세고(바로 앞 덤프와 테이블이 같은 덤프, 최신은 남김), 지울 때도
@@ -102,7 +102,7 @@ export default function SchemaPrune({ source, envs, onPruned }: SchemaPruneProps
         className="btn sm prune-open"
         onClick={() => void find()}
         title={
-          '바로 앞 덤프와 테이블이 같은 스키마 덤프 파일을 지웁니다 (개발 서버에서만 보입니다).\n' +
+          '바로 앞 덤프와 테이블이 같은 스키마 덤프 파일을 지웁니다 (최신 덤프와 바뀐 날은 남깁니다).\n' +
           '누르면 지울 목록을 먼저 보여줍니다.'
         }
       >

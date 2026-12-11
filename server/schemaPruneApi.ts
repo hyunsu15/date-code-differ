@@ -9,8 +9,8 @@ import { SourceError } from './source/types.ts'
 import type { SchemaDuplicatesDeleteResponse, SchemaDuplicatesResponse } from '../src/types.ts'
 
 /**
- * 변경 없는 스키마 덤프 정리 API — **개발 서버(`npm run dev`)에만 붙는다** (`codeRepositoryPlugin.configureServer`).
- * 미리보기 서버와 배포 서버(`main.ts`)에는 없다 — 그쪽 API 는 GET 뿐인 읽기 전용 그대로다.
+ * 변경 없는 스키마 덤프 정리 API — 이 도구의 **유일한 쓰기 API**. 개발 · 미리보기 서버(`codeRepositoryPlugin`)와
+ * 배포 서버(`main.ts`) 모두 읽기 API 앞에 꽂는다. 지울 수 있는 것은 바로 앞 덤프와 내용이 같은 덤프뿐이다.
  *
  *   GET    /api/v1/schemas/duplicates?env=[&소스 파라미터]                  지워도 되는 덤프 날짜 (미리보기)
  *   DELETE /api/v1/schemas/duplicates?env=&date=…&date=…[&소스 파라미터]    그중 지금도 지워도 되는 것만 지운다
@@ -19,7 +19,8 @@ import type { SchemaDuplicatesDeleteResponse, SchemaDuplicatesResponse } from '.
  * 서버가 다시 세어 겹치는 것만 지운다 (`deleteRedundantDumps`).
  *
  * 다른 사이트가 브라우저를 통해 이 주소를 부르지 못하는 것은 DELETE 라서다 — 교차 출처 DELETE 는
- * 브라우저가 먼저 허락을 묻는데(preflight), 개발 서버는 CORS 를 끄고 있어(`vite.config.ts`) 막힌다.
+ * 브라우저가 먼저 허락을 묻는데(preflight), 개발 서버는 CORS 를 끄고(`vite.config.ts`) 배포 서버는 CORS 헤더를
+ * 내지 않아 막힌다. **인증은 없다** — 사이트를 열 수 있는 사람은 누구나 지울 수 있다.
  */
 export function createSchemaPruneHandler(cfg: RepositoryConfig, projectRoot: string): ApiHandler {
   return (req: IncomingMessage, res: ServerResponse, next: () => void): void => {

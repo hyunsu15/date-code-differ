@@ -325,7 +325,7 @@ export interface SchemaChangesResponse {
 }
 
 /**
- * `GET /api/v1/schemas/duplicates` 응답 — **개발 서버에만 있다.** 지워도 되는 덤프 날짜(최신순).
+ * `GET /api/v1/schemas/duplicates` 응답 — 지워도 되는 덤프 날짜(최신순).
  * 바로 앞 덤프와 테이블이 하나도 다르지 않은 덤프다 — 날짜 목록의 변경 이력에 줄이 생기지 않는 것.
  */
 export interface SchemaDuplicatesResponse {
@@ -333,7 +333,7 @@ export interface SchemaDuplicatesResponse {
   dates: string[]
 }
 
-/** `DELETE /api/v1/schemas/duplicates` 응답 — **개발 서버에만 있다.** 실제로 지운 덤프 날짜 */
+/** `DELETE /api/v1/schemas/duplicates` 응답 — 실제로 지운 덤프 날짜 */
 export interface SchemaDuplicatesDeleteResponse {
   env: string
   deleted: string[]
