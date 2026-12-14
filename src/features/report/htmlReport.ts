@@ -82,6 +82,78 @@ const changed = <T extends { status: FileStatus }>(items: readonly T[]): T[] =>
 /** 상세 표에서 바뀐 것이 없을 때의 말 — 소스 · 스키마 모두 같다 */
 const NO_CHANGE = '변경사항 없습니다.'
 
+/* ---------------- 스타일 ---------------- */
+
+/**
+ * 스타일은 **태그마다 `style="…"` 로 넣는다** — 메일 본문에 붙이거나 그룹웨어 편집기에 올리면
+ * `<head>` 의 `<style>` 은 통째로 버려지는 일이 흔하다. 태그 안에 있으면 브라우저 · 첨부 · 본문 어디서나 같은 모양이다.
+ * 고칠 곳은 여기 한 군데다. `class` 는 남겨 두지만 모양에는 쓰지 않는다(무엇인지 알아보는 이름일 뿐).
+ *
+ * 값 안에서는 큰따옴표를 쓰지 않는다 — `style="…"` 가 거기서 끊긴다 (글꼴 이름은 작은따옴표로).
+ * `<style>` 에는 태그 안에 넣을 수 없는 인쇄 규칙(`PRINT_STYLE`)만 남긴다 — 메일이 지워도 화면 모양은 그대로다.
+ */
+const LINE = '1px solid #c7c7cc'
+const SUM_LINE = '1px solid #b0b0b5'
+const DARK_LINE = '#222'
+const MUTED = 'color:#555'
+const KEEP_COLOR = '-webkit-print-color-adjust:exact;print-color-adjust:exact'
+
+const S = {
+  html: 'color-scheme:light',
+  body:
+    'box-sizing:border-box;margin:0 auto;max-width:1080px;padding:32px 24px 48px;color:#1d1d1f;background:#fff;' +
+    "font:14px/1.6 -apple-system,'Segoe UI','Malgun Gothic','Apple SD Gothic Neo',sans-serif",
+  h1: 'font-size:22px;margin:0 0 4px',
+  h2: 'font-size:18px;margin:32px 0 12px;padding-bottom:6px;border-bottom:2px solid #1d1d1f',
+  h3: 'font-size:15px;margin:24px 0 8px',
+  small: `font-weight:400;${MUTED}`,
+  meta: `margin:0;${MUTED};font-size:13px`,
+
+  // 요약표 — 꾸미지 않는다: 굵은 위아래 선과 옅은 머리 바탕만
+  summary: `border-collapse:collapse;table-layout:fixed;border-top:2px solid ${DARK_LINE};border-bottom:2px solid ${DARK_LINE}`,
+  sumKindCol: 'width:120px',
+  sumEnvCol: 'width:190px',
+  sumCell: `border:${SUM_LINE};text-align:center;vertical-align:middle;padding:10px 12px;font-size:15px`,
+  sumHead: `background:#eef0f3;font-weight:700;border-bottom:1px solid ${DARK_LINE};${KEEP_COLOR}`,
+  sumRowHead: `background:#f7f8fa;font-weight:700;${KEEP_COLOR}`,
+  envName: 'display:block',
+  when: `display:block;margin-top:2px;font-size:12px;font-weight:400;${MUTED}`,
+  num: 'font-variant-numeric:tabular-nums',
+  // 각주 표시는 글자 뒤에 붙이되 자리를 차지하지 않게 — 숫자가 칸 가운데에서 밀리지 않는다
+  mark: 'position:absolute;margin:-2px 0 0 2px;font-size:10px;font-weight:400;color:#333',
+  notes: `${MUTED};font-size:13px;margin:8px 0 0;padding-left:0;list-style:none`,
+
+  // 상세표
+  detail: 'width:100%;border-collapse:collapse;table-layout:fixed',
+  nameCol: 'width:230px',
+  noteCol: 'width:160px',
+  cell: `border:${LINE};padding:8px 10px;text-align:left;vertical-align:top`,
+  head: `background:#f2f2f7;${KEEP_COLOR}`,
+  name: "font-family:Consolas,'D2Coding',monospace;word-break:break-all",
+  state: 'font-weight:600',
+  list: 'margin:0;padding-left:18px',
+  empty: `${MUTED};text-align:center`,
+  legend: `${MUTED};font-size:13px;margin:0 0 6px`,
+  warn: 'color:#c62828;font-size:12px;font-weight:600',
+} as const
+
+/** ` style="…"` — 여러 개를 이어 붙인다. 빈 값 · false 는 건너뛴다 */
+const st = (...parts: (string | false)[]): string => ` style="${parts.filter(Boolean).join(';')}"`
+
+/** 요약표 맨 왼쪽 · 맨 오른쪽 칸은 바깥 세로선을 뺀다 (위아래 굵은 선만 남게) */
+const edge = (index: number, last: number): string | false =>
+  (index === 0 && 'border-left:none') || (index === last && 'border-right:none')
+
+/** 인쇄(A4)에서도 그대로 읽히게 — 표 머리 반복 · 행이 쪽 사이에서 갈리지 않게. 태그 안에 넣을 수 없어 여기에만 */
+const PRINT_STYLE = `
+@media print {
+  body { padding: 0 !important; max-width: none !important; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+  h2, h3 { break-after: avoid; }
+}
+`
+
 /* ---------------- 1. 요약 ---------------- */
 
 /**
@@ -128,40 +200,46 @@ function summary(input: HtmlReportInput): string {
   const notes: string[] = []
   const mark = (note: string): string => {
     notes.push(note)
-    return `<sup class="mark">주${notes.length})</sup>`
+    return `<sup class="mark"${st(S.mark)}>주${notes.length})</sup>`
   }
-  const cellHtml = (cell: SummaryCell, env: string, kind: string): string => {
+  // 칸 번호 — 0 이 구분 칸, 마지막이 맨 오른쪽 환경
+  const last = input.envs.length
+  const cellHtml = (cell: SummaryCell, env: string, kind: string, index: number): string => {
     const sup = cell.note ? mark(`${envName(env)} ${kind}: ${cell.note}`) : ''
     const text = cell.count === null ? '—' : `${num(cell.count)}건`
-    return `<td class="num">${text}${sup}</td>`
+    return `<td class="num"${st(S.sumCell, S.num, edge(index, last))}>${text}${sup}</td>`
   }
+  const rowHead = (text: string): string =>
+    `<th scope="row"${st(S.sumCell, S.sumRowHead, edge(0, last))}>${text}</th>`
 
-  const cols = input.envs.map(() => '<col class="env">').join('')
+  const cols = input.envs.map(() => `<col class="env"${st(S.sumEnvCol)}>`).join('')
   const head = input.envs
-    .map((e) => {
-      const when = e.code.ok ? `<span class="when">${esc(period(e.code.left, e.code.right))}</span>` : ''
-      return `<th scope="col"><span class="env-name">${esc(envName(e.env))}</span>${when}</th>`
+    .map((e, i) => {
+      const when = e.code.ok ? `<span class="when"${st(S.when)}>${esc(period(e.code.left, e.code.right))}</span>` : ''
+      return `<th scope="col"${st(S.sumCell, S.sumHead, edge(i + 1, last))}><span class="env-name"${st(S.envName)}>${esc(envName(e.env))}</span>${when}</th>`
     })
     .join('')
-  const codeRow = input.envs.map((e) => cellHtml(codeCell(e.code), e.env, '소스')).join('')
+  const codeRow = input.envs.map((e, i) => cellHtml(codeCell(e.code), e.env, '소스', i + 1)).join('')
   // 스키마를 안 써도 줄은 둔다 — 요약표 모양이 늘 같아야 문서끼리 견주기 쉽다
   const schemaUsed = input.envs.some((e) => e.schema)
   const schemaHead = schemaUsed ? '스키마' : `스키마${mark(NO_SCHEMA)}`
   const schemaRow = input.envs
-    .map((e) => (e.schema ? cellHtml(schemaCell(e.schema), e.env, '스키마') : cellHtml({ count: 0, note: null }, e.env, '스키마')))
+    .map((e, i) =>
+      cellHtml(e.schema ? schemaCell(e.schema) : { count: 0, note: null }, e.env, '스키마', i + 1)
+    )
     .join('')
 
   const noteList =
     notes.length > 0
-      ? `<ul class="notes">${notes.map((n, i) => `<li>주${i + 1}) ${esc(n)}</li>`).join('')}</ul>`
+      ? `<ul class="notes"${st(S.notes)}>${notes.map((n, i) => `<li>주${i + 1}) ${esc(n)}</li>`).join('')}</ul>`
       : ''
 
   return [
-    '<h2>1. 변경사항 요약</h2>',
-    '<table class="summary">',
-    `<colgroup><col class="kind">${cols}</colgroup>`,
-    `<thead><tr><th scope="col">구분</th>${head}</tr></thead>`,
-    `<tbody><tr><th scope="row">소스</th>${codeRow}</tr><tr><th scope="row">${schemaHead}</th>${schemaRow}</tr></tbody>`,
+    `<h2${st(S.h2)}>1. 변경사항 요약</h2>`,
+    `<table class="summary"${st(S.summary)}>`,
+    `<colgroup><col class="kind"${st(S.sumKindCol)}>${cols}</colgroup>`,
+    `<thead><tr><th scope="col"${st(S.sumCell, S.sumHead, edge(0, last))}>구분</th>${head}</tr></thead>`,
+    `<tbody><tr>${rowHead('소스')}${codeRow}</tr><tr>${rowHead(schemaHead)}${schemaRow}</tr></tbody>`,
     '</table>',
     noteList,
   ].join('\n')
@@ -193,7 +271,7 @@ function fileDetail(file: ComparedFile): string {
       if (names.length > 0) lines.push(`<div>${esc(`${group.label} ${STATUS_LABEL[status]}: ${names.join(', ')}`)}</div>`)
     }
   }
-  return lines.length > 0 ? lines.join('') : `<div class="state">${esc(STATUS_LABEL[file.status])}</div>`
+  return lines.length > 0 ? lines.join('') : `<div class="state"${st(S.state)}>${esc(STATUS_LABEL[file.status])}</div>`
 }
 
 /**
@@ -201,20 +279,31 @@ function fileDetail(file: ComparedFile): string {
  * 소스명 · 테이블명은 25자 남짓이 한 줄에 들어가는 폭으로 좁게 두고 남는 폭을 내용에 준다.
  * 더 긴 경로는 칸 안에서 줄을 바꾼다(`word-break`).
  */
-const DETAIL_COLS = '<colgroup><col class="c-name"><col><col class="c-note"></colgroup>'
+const DETAIL_COLS = `<colgroup><col class="c-name"${st(S.nameCol)}><col><col class="c-note"${st(S.noteCol)}></colgroup>`
 
 /** 비고는 비워 둔다 — 받은 사람이 인쇄본에 손으로 적는 칸이다 */
-const NOTE_CELL = '<td class="note"></td>'
+const NOTE_CELL = `<td class="note"${st(S.cell)}></td>`
 
 const emptyRow = (cols: number, text: string): string =>
-  `<tr><td colspan="${cols}" class="empty">${esc(text)}</td></tr>`
+  `<tr><td colspan="${cols}" class="empty"${st(S.cell, S.empty)}>${esc(text)}</td></tr>`
+
+/** 상세 표 — 머리 세 칸(이름 · 내용 · 비고)과 본문 */
+const detailTable = (nameHead: string, body: string): string =>
+  `<table class="detail"${st(S.detail)}>${DETAIL_COLS}<thead><tr>` +
+  [nameHead, '내용', '비고'].map((h) => `<th${st(S.cell, S.head)}>${h}</th>`).join('') +
+  `</tr></thead><tbody>${body}</tbody></table>`
+
+/** 상세 절 제목 — `2-1. 소스 변경 — 테스트 <small>기간</small>` */
+const sectionHead = (title: string, when: string): string =>
+  `<h3${st(S.h3)}>${title}${when ? ` <small${st(S.small)}>${esc(when)}</small>` : ''}</h3>`
+
+/** 이름 칸 — 경로 · 테이블 이름은 고정폭, 길면 칸 안에서 줄을 바꾼다 */
+const nameCell = (name: string): string => `<td class="name"${st(S.cell, S.name)}>${esc(name)}</td>`
 
 function codeSection(no: string, env: EnvReport): string {
   const part = env.code
-  const when = part.ok ? ` <small>${esc(period(part.left, part.right))}</small>` : ''
-  const head = `<h3>${no} 소스 변경 — ${esc(envName(env.env))}${when}</h3>`
-  const table = (body: string): string =>
-    `<table class="detail">${DETAIL_COLS}<thead><tr><th>소스명</th><th>내용</th><th>비고</th></tr></thead><tbody>${body}</tbody></table>`
+  const head = sectionHead(`${no} 소스 변경 — ${esc(envName(env.env))}`, part.ok ? period(part.left, part.right) : '')
+  const table = (body: string): string => detailTable('소스명', body)
 
   if (!part.ok) return `${head}\n${table(emptyRow(3, `비교하지 못했습니다 — ${part.reason}`))}`
   const files = changed(part.items).sort(
@@ -223,7 +312,7 @@ function codeSection(no: string, env: EnvReport): string {
   if (files.length === 0) return `${head}\n${table(emptyRow(3, NO_CHANGE))}`
 
   const rows = files.map(
-    (f) => `<tr><td class="name">${esc(f.path)}</td><td>${fileDetail(f)}</td>${NOTE_CELL}</tr>`
+    (f) => `<tr>${nameCell(f.path)}<td${st(S.cell)}>${fileDetail(f)}</td>${NOTE_CELL}</tr>`
   )
   return `${head}\n${table(rows.join(''))}`
 }
@@ -239,18 +328,17 @@ function schemaRows(tables: readonly TableDiff[]): string[] {
   return [...byTable].map(([name, lines]) => {
     const t = statusOf.get(name)
     const status = t?.status ?? 'modified'
-    const pk = t?.primaryKeyChanged ? ' <span class="warn">⚠ 기본키 변경</span>' : ''
+    const pk = t?.primaryKeyChanged ? ` <span class="warn"${st(S.warn)}>⚠ 기본키 변경</span>` : ''
     const label = status === 'modified' ? STATUS_LABEL.modified : `테이블 ${STATUS_LABEL[status]}`
-    const items = `<ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`
-    return `<tr><td class="name">${esc(name)}</td><td><div class="state">${esc(label)}${pk}</div>${items}</td>${NOTE_CELL}</tr>`
+    const items = `<ul${st(S.list)}>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`
+    return `<tr>${nameCell(name)}<td${st(S.cell)}><div class="state"${st(S.state)}>${esc(label)}${pk}</div>${items}</td>${NOTE_CELL}</tr>`
   })
 }
 
 function schemaSection(no: string, env: EnvReport, part: EnvSchemaPart | null): string {
-  const when = part?.ok && !part.sameDump ? ` <small>${esc(period(part.left, part.right))}</small>` : ''
-  const head = `<h3>${no} 스키마 변경 — ${esc(envName(env.env))}${when}</h3>`
-  const table = (body: string): string =>
-    `<table class="detail">${DETAIL_COLS}<thead><tr><th>테이블명</th><th>내용</th><th>비고</th></tr></thead><tbody>${body}</tbody></table>`
+  const when = part?.ok && !part.sameDump ? period(part.left, part.right) : ''
+  const head = sectionHead(`${no} 스키마 변경 — ${esc(envName(env.env))}`, when)
+  const table = (body: string): string => detailTable('테이블명', body)
 
   // 설정이 없어 0건 — 사유는 요약표 각주가 말한다. 상세는 다른 빈 절과 같은 말로
   if (!part) return `${head}\n${table(emptyRow(3, NO_CHANGE))}`
@@ -266,11 +354,11 @@ function schemaSection(no: string, env: EnvReport, part: EnvSchemaPart | null): 
   const legend = changeLegend(sideNames(side(part.left), side(part.right)))
     .map((l) => `${l.word}: ${l.meaning}`)
     .join(' · ')
-  return `${head}\n<p class="legend">${esc(legend)}</p>\n${table(rows.join(''))}`
+  return `${head}\n<p class="legend"${st(S.legend)}>${esc(legend)}</p>\n${table(rows.join(''))}`
 }
 
 function details(input: HtmlReportInput): string {
-  const out = ['<h2>2. 상세내용</h2>']
+  const out = [`<h2${st(S.h2)}>2. 상세내용</h2>`]
   let n = 0
   const no = (): string => `2-${++n}.`
   for (const env of input.envs) out.push(codeSection(no(), env))
@@ -280,69 +368,19 @@ function details(input: HtmlReportInput): string {
 
 /* ---------------- 문서 ---------------- */
 
-/** 인쇄(A4)에서도 그대로 읽히게 — 밝은 바탕 · 표 머리 반복 · 행이 쪽 사이에서 갈리지 않게 */
-const STYLE = `
-:root { color-scheme: light; }
-* { box-sizing: border-box; }
-body { margin: 0 auto; max-width: 1080px; padding: 32px 24px 48px; color: #1d1d1f; background: #fff;
-  font: 14px/1.6 -apple-system, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; }
-h1 { font-size: 22px; margin: 0 0 4px; }
-h2 { font-size: 18px; margin: 32px 0 12px; padding-bottom: 6px; border-bottom: 2px solid #1d1d1f; }
-h3 { font-size: 15px; margin: 24px 0 8px; }
-h3 small, th small { font-weight: 400; color: #555; }
-th small { display: block; font-size: 12px; }
-.meta { margin: 0; color: #555; font-size: 13px; }
-table { width: 100%; border-collapse: collapse; }
-th, td { border: 1px solid #c7c7cc; padding: 8px 10px; text-align: left; vertical-align: top; }
-thead th { background: #f2f2f7; }
-tbody th { background: #fafafa; width: 120px; }
-.summary { width: auto; table-layout: fixed; border-top: 2px solid #222; border-bottom: 2px solid #222; }
-.summary col.kind { width: 120px; }
-.summary col.env { width: 190px; }
-.summary th, .summary td { border: 1px solid #b0b0b5; text-align: center; vertical-align: middle; padding: 10px 12px; font-size: 15px; }
-.summary tr > :first-child { border-left: none; }
-.summary tr > :last-child { border-right: none; }
-.summary thead th { background: #eef0f3; font-weight: 700; border-bottom: 1px solid #222; }
-.summary .env-name { display: block; }
-.summary .when { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: #555; }
-.summary tbody th { background: #f7f8fa; font-weight: 700; }
-.summary td.num { font-variant-numeric: tabular-nums; }
-/* 각주 표시는 글자 뒤에 붙이되 자리를 차지하지 않게 — 숫자가 칸 가운데에서 밀리지 않는다 */
-.summary .mark { position: absolute; margin: -2px 0 0 2px; }
-.mark { font-size: 10px; font-weight: 400; color: #333; }
-.detail { table-layout: fixed; }
-.detail col.c-name { width: 230px; }
-.detail col.c-note { width: 160px; }
-.detail td.name { font-family: Consolas, "D2Coding", monospace; word-break: break-all; }
-.state { font-weight: 600; }
-.detail ul { margin: 0; padding-left: 18px; }
-.empty { color: #555; text-align: center; }
-.legend, .notes { color: #555; font-size: 13px; }
-.legend { margin: 0 0 6px; }
-.notes { margin: 8px 0 0; padding-left: 0; list-style: none; }
-.warn { color: #c62828; font-size: 12px; font-weight: 600; }
-@media print {
-  .summary th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  body { padding: 0; max-width: none; }
-  thead { display: table-header-group; }
-  tr { break-inside: avoid; }
-  h2, h3 { break-after: avoid; }
-}
-`
-
 export function buildHtmlReport(input: HtmlReportInput): string {
   return [
     '<!DOCTYPE html>',
-    '<html lang="ko">',
+    `<html lang="ko"${st(S.html)}>`,
     '<head>',
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<title>${esc(TITLE)}</title>`,
-    `<style>${STYLE}</style>`,
+    `<style>${PRINT_STYLE}</style>`,
     '</head>',
-    '<body>',
-    `<h1>${esc(TITLE)}</h1>`,
-    `<p class="meta">기준: ${esc(input.basis)} · 만든 시각: ${esc(input.createdAt)}</p>`,
+    `<body${st(S.body)}>`,
+    `<h1${st(S.h1)}>${esc(TITLE)}</h1>`,
+    `<p class="meta"${st(S.meta)}>기준: ${esc(input.basis)} · 만든 시각: ${esc(input.createdAt)}</p>`,
     summary(input),
     details(input),
     '</body>',

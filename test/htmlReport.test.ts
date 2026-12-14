@@ -119,7 +119,7 @@ const input = (envs: EnvReport[]): HtmlReportInput => ({
 const text = (html: string): string =>
   html
     .replace(/<sup[^>]*>.*?<\/sup>/g, '')
-    .replace(/<span class="when">.*?<\/span>/g, '')
+    .replace(/<span class="when"[^>]*>.*?<\/span>/g, '')
     .replace(/<\/(div|li)>/g, '\n')
     .replace(/<[^>]+>/g, '')
     .replace(/&#(\d+);/g, (_, c: string) => String.fromCharCode(Number(c)))
@@ -135,7 +135,7 @@ function tables(html: string): string[][][] {
 }
 
 const headings = (html: string): string[] =>
-  [...html.matchAll(/<h3>([\s\S]*?)<\/h3>/g)].map(([, h]) => text(h.replace(/ <small>.*?<\/small>/, '')))
+  [...html.matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>/g)].map(([, h]) => text(h.replace(/ <small[^>]*>.*?<\/small>/, '')))
 
 /* ---------------- 1. 요약 ---------------- */
 
@@ -150,7 +150,7 @@ test('요약표 — 구분(소스 · 스키마) × 환경, 넘긴 순서대로 �
 
 test('요약표 머리에 환경마다 실제로 견준 날짜를 적는다', () => {
   const html = buildHtmlReport(input([TEST]))
-  assert.match(html, /<span class="env-name">테스트<\/span><span class="when">2026-11-27 → 2026-12-04<\/span>/)
+  assert.match(html, /<span class="env-name"[^>]*>테스트<\/span><span class="when"[^>]*>2026-11-27 → 2026-12-04<\/span>/)
 })
 
 test('말은 스키마 하나로 — 요약 · 상세 어디에도 DB 라는 말을 섞지 않는다', () => {
@@ -177,9 +177,9 @@ test('스키마를 안 써도(설정 없음) 요약은 0건 / 0건, 왜 0 인지
 test('요약표는 꾸미지 않는다 — 모든 칸이 같은 모양, 색 강조 없음, 각주는 주n)', () => {
   const broken: EnvReport = { ...PROD, code: { ok: false, reason: '없음' } }
   const html = buildHtmlReport(input([TEST, broken]))
-  const cells = [...html.matchAll(/<td class="([^"]+)">/g)].map(([, c]) => c).slice(0, 4)
+  const cells = [...html.matchAll(/<td class="([^"]+)"/g)].map(([, c]) => c).slice(0, 4)
   assert.deepEqual(cells, ['num', 'num', 'num', 'num'])
-  assert.match(html, /—<sup class="mark">주1\)<\/sup>/)
+  assert.match(html, /—<sup class="mark"[^>]*>주1\)<\/sup>/)
   assert.match(html, /<li>주1\) 운영 소스: 없음<\/li>/)
 })
 
@@ -197,7 +197,7 @@ test('기간 시작 · 끝이 같은 스키마 덤프로 맞춰졌으면 — 로
   const html = buildHtmlReport(input([env]))
   assert.deepEqual(tables(html)[0][2], ['스키마', '—'])
   assert.match(html, /<li>주1\) 테스트 스키마: 기간 안에 새 스키마 덤프가 없어 비교하지 않았습니다 \(시작 · 끝 모두 2026-11-20 덤프\)\.<\/li>/)
-  assert.match(html, /class="empty">기간 안에 새 스키마 덤프가 없어/)
+  assert.match(html, /class="empty"[^>]*>기간 안에 새 스키마 덤프가 없어/)
 })
 
 test('스키마 덤프 날짜가 기간과 어긋나면 어느 날짜 대신 어느 덤프를 썼는지 각주로', () => {
@@ -252,7 +252,7 @@ test('바뀐 것이 없으면 소스 · 스키마 표 모두 변경사항 없습
 test('상세 내용의 상태는 배지 없이 글자로', () => {
   const html = buildHtmlReport(input([TEST]))
   assert.doesNotMatch(html, /badge/)
-  assert.match(html, /<div class="state">변경<\/div>/)
+  assert.match(html, /<div class="state"[^>]*>변경<\/div>/)
 })
 
 test('파일 · 테이블 이름의 < & 는 글자로 — 문서가 깨지거나 스크립트가 돌지 않는다', () => {
@@ -298,7 +298,37 @@ test('함수와 선언이 함께 바뀐 파일은 함수가 먼저', () => {
 
 test('소스명 · 테이블명 칸은 같은 폭(25자 남짓)으로 좁게', () => {
   const html = buildHtmlReport(input([TEST]))
-  assert.match(html, /<col class="c-name">[\s\S]*?<th>소스명/)
-  assert.match(html, /<col class="c-name">[\s\S]*?<th>테이블명/)
-  assert.match(html, /\.detail col\.c-name \{ width: 230px; \}/)
+  assert.match(html, /<col class="c-name" style="width:230px">[\s\S]*?<th[^>]*>소스명/)
+  assert.match(html, /<col class="c-name" style="width:230px">[\s\S]*?<th[^>]*>테이블명/)
+})
+
+test('스타일은 태그마다 넣는다 — 메일 본문 · 그룹웨어가 <style> 을 버려도 모양이 남는다', () => {
+  // 운영 소스를 못 견줘 각주(sup)도 생기게 한다
+  const html = buildHtmlReport(input([TEST, { ...PROD, code: { ok: false, reason: '없음' } }]))
+  // <style> 에는 태그 안에 못 넣는 인쇄 규칙만
+  const [, block] = html.match(/<style>([\s\S]*?)<\/style>/) ?? []
+  assert.match(block, /^\s*@media print \{[\s\S]*\}\s*$/)
+  assert.doesNotMatch(block.replace(/@media print \{([\s\S]*)\}\s*$/, ''), /\{/)
+
+  // 모양을 내는 요소에는 모두 style 이 붙는다
+  for (const tag of ['body', 'h1', 'h2', 'h3', 'table', 'th', 'td', 'col class="c-name"', 'sup']) {
+    const open = [...html.matchAll(new RegExp(`<${tag}(?=[\\s>])[^>]*>`, 'g'))].map(([m]) => m)
+    assert.ok(open.length > 0, tag)
+    for (const m of open) assert.match(m, / style="[^"]+"/, m)
+  }
+  // 요약표 칸은 가운데 · 상세 칸은 왼쪽 — 클래스가 아니라 태그 안의 값으로
+  assert.match(html, /<td class="num" style="[^"]*text-align:center/)
+  assert.match(html, /<td class="name" style="[^"]*text-align:left[^"]*monospace/)
+})
+
+test('요약표 맨 왼쪽 · 맨 오른쪽 칸은 바깥 세로선을 뺀다', () => {
+  const html = buildHtmlReport(input([TEST, PROD]))
+  const summary = html.match(/<table class="summary"[\s\S]*?<\/table>/)?.[0] ?? ''
+  for (const [, row] of summary.matchAll(/<tr>([\s\S]*?)<\/tr>/g)) {
+    const cells = [...row.matchAll(/<t[hd] [^>]*style="([^"]*)"/g)].map(([, css]) => css)
+    assert.equal(cells.length, 3)
+    assert.match(cells[0], /border-left:none/)
+    assert.doesNotMatch(cells[1], /border-(left|right):none/)
+    assert.match(cells[2], /border-right:none/)
+  }
 })
