@@ -20,13 +20,12 @@
     "shots": "node scripts/shoot.mjs"
   },
   "dependencies": {
-    "diff": "^7.0.0",
+    "diff": "^9.0.0",
     "prismjs": "^1.29.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
-    "@types/diff": "^7.0.2",
     "@types/node": "^26.2.0",
     "@types/prismjs": "^1.26.6",
     "@types/react": "^18.3.31",
