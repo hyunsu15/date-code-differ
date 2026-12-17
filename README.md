@@ -24,6 +24,10 @@
 
 ## 시작하기
 
+**Node 22.18 이상**이 필요하다 (개발 · 빌드하는 PC 기준).
+Vite 8 이 Node `^20.19 || >=22.12` 를 요구하고, `npm test` · `npm start` 는 `.ts` 를 Node 가 바로 읽기 때문이다.
+운영 서버는 번들(`backend_next/main.mjs`)만 돌리므로 Node 20 이상이면 된다.
+
 ```bash
 npm install
 npm run dev
